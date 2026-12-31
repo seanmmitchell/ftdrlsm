@@ -543,6 +543,33 @@ namespace ExplosionRealismProbe
             SetMod(true); throttle = 0f; yield return Pause(6f); Stats("engines off");
         }
 
+        // ---- fires on a ship ----
+
+        private string Fires() { var f = Pull(mod, "Fires"); var s = Stage; return $"fires: {Pull(f, "Craft")} craft, {Pull(f, "Cells")} blocks, {Pull(s, "FiresShown")} of {Pull(s, "FiresKnown")} shown, {Hidden()} of the game's hidden"; }
+
+        /// <summary>Real fires on places that the camera sees, around one of them. The game's flames and ours in the same view, then all that has to hold while it burns.</summary>
+        private IEnumerator Fire()
+        {
+            Texture2D Take() { var q = new Texture2D(half.width, half.height, TextureFormat.RGB24, false); Grab(q, 0, 0); return q; }
+            var wood = Patch(new Guid("76ce8df4-c475-4311-9701-947f1d5e88ae"), 10); var middle = wood.Count > 0 ? wood[0] : Fuel(); if (middle == null) { Say("nothing here burns"); yield break; } var p = (Vector3)middle.LocalPosition; var spots = new List<Block> { middle };
+            foreach (var b in ship.AllBasicsRestricted.AliveAndDead.Blocks.Where(b => b != null && b.IsAlive && ((Vector3)b.LocalPosition - p).magnitude < 22f && ship.myTransform.TransformPoint(b.LocalPosition).y > 2f && Seen(b.LocalPosition)).OrderBy(b => ((Vector3)b.LocalPosition - p).sqrMagnitude)) if (spots.Count < 7 && spots.All(o => (o.LocalPosition - b.LocalPosition).ToVector3().magnitude > 5f)) spots.Add(b);
+            AtShip(p + new Vector3(24f, 11f, -16f), p + new Vector3(0f, 3f, 0f)); SetMod(false); yield return Pause(0.5f); Shoot("fire-before"); foreach (var b in spots) ship.FireRestricted.CreateFire(ship.GunnerReward, ship, b.LocalPosition, 60000f, 10f, 0f); Say($"{spots.Count} fires around {p.x} {p.y} {p.z}"); yield return Pause(7f);
+            foreach (var r in Resources.FindObjectsOfTypeAll<ParticleSystem>().Where(s => s.gameObject.activeInHierarchy && s.name.IndexOf("fire", StringComparison.OrdinalIgnoreCase) >= 0).Take(2)) Describe("the game's fire", r.transform);
+            yield return Film("fire-stock", () => { }, false); Say(Fires()); SetMod(true); yield return Pause(4f); Say(Fires()); yield return Film("fire-ours", () => { }); Say(Fires()); Stats("fire");
+            AtShip(p + new Vector3(9f, 4f, -7f), p + new Vector3(0f, 1.5f, 0f)); yield return Pause(1f); Shoot("fire-close-ours"); SetMod(false); yield return Pause(0.5f); Shoot("fire-close-stock"); SetMod(true); yield return Pause(3f);
+            frozen = true; for (int i = 0; i < 6; i++) yield return null; var a = Take(); yield return Pause(1f); var c = Take(); Say($"fire paused: pictures 1 s apart differ {Difference(a, c)}"); Destroy(c);
+            shifts = 0; var frame = PlanetList.MainFrame; frame.MoveFrame(new UniversalTransform(frame.Coords.UniversalPosition + new Vector3d(700, 0, 900), frame.Coords.UniversalRotation)); yield return null; yield return null; yield return null; c = Take(); Say($"fire, origin moved ({shifts} shifts): differ {Difference(a, c)}"); Save(a, "fire-shift-0"); Save(c, "fire-shift-1"); frozen = false; Time.timeScale = 1f; yield return Pause(1f);
+            var settings = Pull(mod, "Settings"); var fires = settings.GetType().GetField("Fires", Any); fires.SetValue(settings, false); yield return null; yield return null; Say($"switched off in the settings: {Fires()}"); fires.SetValue(settings, true); yield return Pause(1f); Say($"and on again: {Fires()}"); SetMod(false); yield return null; yield return null; Say($"mod off: {Fires()}"); SetMod(true); yield return Pause(2f); Say($"mod on: {Fires()}");
+            var room = Room(); var side = (Vector3)room; AtShip(side + new Vector3(34f, 9f, -12f), side); yield return Pause(1f); yield return Film("fire-breach", () => Hit(room, 10f)); Say(Fires()); // the blast must still come out through the hole, fires or not
+            FullSize(); AtShip(p + new Vector3(24f, 11f, -16f), p + new Vector3(0f, 3f, 0f));
+            for (int i = 0; i < 9; i++) // with all, without our lamps, without the mod
+            {
+                bool on = i % 3 < 2; SetMod(on); yield return Pause(i % 3 == 0 ? 3f : 1f); foreach (var l in Resources.FindObjectsOfTypeAll<Light>()) if (l.name == "ftd-explosion-realism light") l.cullingMask = i % 3 == 1 ? 0 : -1; if (on) Stats("start"); var times = timings = new List<float>(); float from = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - from < 3f) yield return null;
+                timings = null; Tell($"burning ship, {(i % 3 == 0 ? "mod on" : on ? "no lamps" : "mod off")}", times); if (on) { Stats("burning ship"); Say(Fires()); }
+            }
+            SetMod(true);
+        }
+
         // How many of the game's particle systems and ribbons are hidden now. Without the mod it must be none.
         private static int Hidden() { int n = 0; foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>()) if ((r is ParticleSystemRenderer || r is TrailRenderer) && r.forceRenderingOff) n++; return n; }
 
@@ -595,7 +622,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 

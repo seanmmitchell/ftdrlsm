@@ -8,7 +8,7 @@ RWByteAddressBuffer Scratch : register(u3);
 Texture2D<float4> Scene : register(t4);
 Texture2D<float> SceneDepth : register(t5);
 Texture2D<float4> Half : register(t6);         // rgb times cover, cover
-Texture2D<float4> HalfFar : register(t7);      // distance times cover, -, -, cover
+Texture2D<float4> HalfFar : register(t7);      // distance times cover, how much of it are flames of lasting fires, -, cover
 
 // Repeating noise with rounded lumps: one minus the distance to the nearest of some random points, in three sizes.
 float Lumps(float3 p, int n)
@@ -148,7 +148,8 @@ MarchOut CalmPixel(FullV i)
 {
     int2 p = (int2)i.clip.xy, last = (int2)ceil(Screen.xy / March.y) - 1; float4 mid = Half.Load(int3(p, 0)); float near = 1 / ((March.y > 2 ? 0.15 : 0.05) * dot(mid, mid) + 1e-3);
     // Thin spray is hit by some of the nine rays and missed by others. A pixel that stands out from nearly all its neighbours is such a speck, not an edge, and takes the plain mean.
-    float more = 0, less = 0; { for (int j = 0; j < 9; j++) { if (j == 4) continue; float a = Half.Load(int3(clamp(p + int2(j % 3, j / 3) - 1, 0, last), 0)).a; more += a > mid.a + 0.004; less += a < mid.a - 0.004; } } if (mid.a <= 0 && more < 1) { MarchOut none = (MarchOut)0; return none; } near *= 1 - smoothstep(4.5, 6.5, max(more, less)); MarchOut o; o.colour = mid; o.far = HalfFar.Load(int3(p, 0)); float all = 1;
+    float more = 0, less = 0, burns = 0; { for (int j = 0; j < 9; j++) { int3 q = int3(clamp(p + int2(j % 3, j / 3) - 1, 0, last), 0); float4 f = HalfFar.Load(q); burns = max(burns, f.y / max(f.w, 1e-3)); if (j == 4) continue; float a = Half.Load(q).a; more += a > mid.a + 0.004; less += a < mid.a - 0.004; } } if (mid.a <= 0 && more < 1) { MarchOut none = (MarchOut)0; return none; } near *= 1 - smoothstep(4.5, 6.5, max(more, less)); MarchOut o; o.colour = mid; o.far = HalfFar.Load(int3(p, 0)); float all = 1;
+    near *= lerp(1, 0.06, saturate(burns * 1.5)); // the tongues of a lasting fire are finer than the steps of its rays, and in so much contrast the grain would stay
     for (int k = 0; k < 9; k++) { if (k == 4) continue; int3 q = int3(clamp(p + int2(k % 3, k / 3) - 1, 0, last), 0); float4 c = Half.Load(q), d = c - mid; float w = exp(-dot(d, d) * near); o.colour += c * w; o.far += HalfFar.Load(q) * w; all += w; }
     o.colour /= all; o.far /= all; return o;
 }

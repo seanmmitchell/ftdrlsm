@@ -40,27 +40,29 @@ FlameO FlamePixel(FlameV i)
     float3 from = Eye.xyz - h.At.xyz, low = h.Low.xyz - h.At.xyz, size = h.High.xyz - h.Low.xyz, inv = 1 / (abs(ray) < 1e-5 ? 1e-5 : ray), a = (low - from) * inv, b = (low + size - from) * inv, near3 = min(a, b), far3 = max(a, b);
     float near = max(max(near3.x, near3.y), max(near3.z, 0)), far = min(min(far3.x, far3.y), min(far3.z, stop)); if (far <= near) discard;
     float3 way = h.Way.xyz, right = normalize(cross(way, float3(0.1, 0, 1))), ahead = cross(right, way); const float gain = 5; // m/s faster for every second it has risen
-    float steps = max(h.Place.w, 4), coarse = max(far - near, length(size) * 0.3) / steps * 1.8, fine = coarse * 0.33, step = coarse, t = near + coarse * Dither(i.clip.xy + March.z * 5.3), through = 1, walk = 0, time = Eye.w, grain = h.Look.w; float3 sum = 0, off = h.Look.y * float3(7.1, 3.7, 5.3);
+    float steps = max(h.Place.w, 4), coarse = max(far - near, length(size) * 0.3) / steps * 1.8, fine = coarse * 0.24, step = coarse, t = near + coarse * Dither(i.clip.xy + March.z * 5.3), through = 1, walk = 0, first = coarse - fine, time = Eye.w, grain = h.Look.w; float3 sum = 0, off = h.Look.y * float3(7.1, 3.7, 5.3); bool inside = false; float4 was = 0, now = 0; float span = 0; // light and thickness at the last sample and at this one, and the way between them. Their mean counts, so it hardly matters where a ray began
     float3 day = SunLight.rgb * (1.2 + 0.9 * pow(saturate(dot(ray, Sun.xyz) * 0.5 + 0.5), 6)) + Ambient.rgb * 0.7;
     for (int k = 0; k < (int)steps && t < far && through > 0.03; k++, t += step)
     {
         float3 p = from + ray * t; float s = dot(p, way), v = sqrt(h.Way.w * h.Way.w + 2 * gain * max(s, 0)), run = s > 0 ? (v - h.Way.w) / gain : s / h.Way.w; // seconds since this gas left the foot. Noise hangs on that, so it rises ever faster and is drawn out on the way
         float2 side = float2(dot(p, right), dot(p, ahead)); float lift = run - time;
         float2 sway = (sin(lift * 3.1 + side.yx * 0.7 + off.xy * 9) + 0.5 * sin(lift * 7.3 - side * 1.3 + off.zx * 9)) * saturate(run * 1.2) * 0.35 / (grain * 5); float3 at = p + right * sway.x + ahead * sway.y;
-        float4 f = FuelAt(h, (at - low) / size); if (f.x + f.y < 0.015 || h.At.y + p.y < h.At.w) { step = coarse; continue; } step = fine * (1 + k * 0.05);
-        side += sway * 0.6; float n = Noise.SampleLevel(Wrap, float3(side.x * grain, lift * 0.5, side.y * grain) + off, 0), m = Noise.SampleLevel(Wrap, float3(side.y * grain * 2.3, lift * 1.2, side.x * grain * 2.3) + n * 0.12 + off.zxy, 0), lump = n * 0.62 + m * 0.38;
+        float4 f = FuelAt(h, (at - low) / size); if (f.x + f.y < 0.015 || h.At.y + p.y < h.At.w) { inside = false; was = 0; step = coarse; continue; }
+        if (!inside) { inside = true; span = fine; if (k > 0) { t -= first; step = 0; continue; } } step = max(fine * (1 + k * 0.05), (far - t) / (steps - k) * 0.8); // always as far as the end, or some rays stop before the fire behind and others do not; go back to where the long step began, or neighbouring rays enter at different depths and it shows as dots
+        float vague = step * grain, soft = saturate(1.35 - vague * 7); side += sway * 0.6; float n = Noise.SampleLevel(Wrap, float3(side.x * grain, lift * 0.5, side.y * grain) + off, 0), m = lerp(0.5, Noise.SampleLevel(Wrap, float3(side.y * grain * 1.9, lift * 0.95, side.x * grain * 1.9) + n * 0.12 + off.zxy, 0), soft), lump = n * 0.66 + m * 0.34; // detail finer than a step would only be seen as dots
         float tongue = Noise.SampleLevel(Wrap, float3(side.x * grain * 0.42, lift * 0.23, side.y * grain * 0.42) + off.yzx, 0); // some stand much higher than others, or a large fire is a carpet
-        float shape = f.x * (0.75 + 1.15 * tongue) - (1 - lump) * 1.0, burns = saturate(shape * 3.5), close = saturate((t - 0.4) / 2.5);
-        float hot = saturate(shape * 1.1) + (m - 0.5) * 0.35 - (1 - f.x) * 0.25, soot = f.y * saturate((n - 0.25) * 1.8) * h.Look.z; // the thick of it is yellow, thin edges and tips are red
-        float dense = burns * 2.6 * h.Look.x * close, smoke = soot * (1 - burns) * 0.8 * h.Look.x * close, all = dense + smoke; if (all < 1e-3) continue;
-        float3 colour = (Fire(1520 + 660 * hot) * dense + (float3(0.045, 0.040, 0.036) * day + float3(1, 0.30, 0.05) * 0.35 * f.x) * smoke) / all;
-        float gone = 1 - exp(-all * step); sum += colour * gone * through; walk += t * gone * through; through *= 1 - gone;
+        float shape = f.x * (0.75 + 1.15 * tongue) - (1 - lump) * 1.0, burns = smoothstep(-0.7 * vague, 0.42 + 1.4 * vague, shape), close = saturate((t - 0.4) / 2.5);
+        float hot = saturate(saturate(shape * 1.35) + (m - 0.5) * 0.55 + (n - 0.5) * 0.35 - (1 - f.x) * 0.38), soot = f.y * saturate((n - 0.25) * 1.8) * h.Look.z; // the thick of it is yellow, thin edges and tips are red
+        float dense = burns * (0.75 + 1.35 * hot) * h.Look.x * close, smoke = soot * (1 - burns) * 0.8 * h.Look.x * close, all = dense + smoke; // gas that is no longer hot is seen through, or it would be brown
+        now = float4(Fire(1570 + 700 * hot) * (1.45 - 0.4 * hot) * dense + (float3(0.045, 0.040, 0.036) * day + float3(1, 0.30, 0.05) * 0.35 * f.x) * smoke, all);
+        float4 mean = (was + now) * 0.5; float gone = 1 - exp(-mean.a * span); sum += mean.rgb / max(mean.a, 1e-4) * gone * through; walk += (t - span * 0.5) * gone * through; through *= 1 - gone; was = now; span = step;
     }
+    if (inside && t >= far) { float gone = 1 - exp(-was.a * max(far - t + step, 0)); sum += was.rgb / max(was.a, 1e-4) * gone * through; walk += far * gone * through; through *= 1 - gone; } // the last bit, up to a wall
     if (stop <= far + 1e-3) // what burns glows itself
     {
         float3 p = from + ray * stop; float4 f = FuelAt(h, (p - low) / size); float n = Noise.SampleLevel(Wrap, p * 0.31 + off, 0), m = Noise.SampleLevel(Wrap, p * 0.83 + float3(0, time * 0.11, 0), 0), coal = f.z * saturate(n * 1.5 + m * 1.0 - 1.15) * h.Look.x;
         if (h.At.y + p.y > h.At.w) { sum += Fire(1050 + 750 * coal) * saturate(coal * 1.5) * through * 0.8; walk += stop * coal * through * 0.5; through *= 1 - 0.5 * coal; }
     }
     float seen = 1 - through; if (seen < 0.004) discard; float dist = walk / seen, clear = Clear(dist); float4 cloud = Far.Load(int3(i.clip.xy, 0)); float open = 1 - cloud.w * saturate((dist - cloud.x / max(cloud.w, 1e-3)) / 3 + 0.5);
-    FlameO o; o.colour = float4(lerp(Fog.rgb * seen, sum, clear), seen) * open; o.far = float4(walk, 0, 0, seen) * open; return o;
+    FlameO o; o.colour = float4(lerp(Fog.rgb * seen, sum, clear), seen) * open; o.far = float4(walk, seen, 0, seen) * open; return o;
 }

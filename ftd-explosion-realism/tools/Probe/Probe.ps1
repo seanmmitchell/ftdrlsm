@@ -18,6 +18,7 @@ param(
     [switch] $Checks, # instead of pictures of blasts: on and off, every quality, origin shift, pause, camera in smoke, many blasts
     [switch] $Pieces, # instead of pictures of blasts: blocks that are blown out, shot and burned, with and without our pieces. Needs about -Seconds 420
     [switch] $CookOff, # instead of pictures of blasts: only the ammunition nearest to the skin
+    [switch] $Fire, # instead of pictures of blasts: a ship that burns, with the game's flames and with ours, on and off, a hit through the hull beside it, and the time it costs
     [switch] $Smoke, # instead of pictures of blasts: missiles, jets and engines. Needs a craft that has them, such as Neter\GT\Lamprey.blueprint
     [switch] $Water, # load ftd-water-realism as well, from its own build folder
     [switch] $Multithreaded, # render on a separate thread, as the game does with a window
@@ -34,8 +35,8 @@ if (!$GamePath) { $GamePath = Read-LocalPath '.game-path' }
 if (!$GamePath) { throw 'Pass -GamePath, or put it in .game-path.' }
 if (!$Dotnet) { $Dotnet = Read-LocalPath '.dotnet-path' }
 if (!$Dotnet) { $Dotnet = 'dotnet' }
-$mode = @(if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }) -join ''
-if ($mode -notin '', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke') { throw 'Pick one of -Quick, -Timing, -Checks, -Pieces, -CookOff and -Smoke.' }
+$mode = @(if ($Fire) { 'fire' }; if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }) -join ''
+if ($mode -notin '', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke', 'fire') { throw 'Pick one of -Quick, -Timing, -Checks, -Pieces, -CookOff, -Smoke and -Fire.' }
 
 # Everything that could harm the player's own game is refused before anything is written.
 if (Get-Process -Name From_The_Depths -ErrorAction SilentlyContinue) { throw 'From the Depths is already running.' }
