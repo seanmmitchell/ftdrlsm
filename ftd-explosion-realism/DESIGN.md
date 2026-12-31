@@ -162,7 +162,7 @@ Targets at High, 1440p, RTX 4070 Ti SUPER: under 1 ms GPU in a typical fight, un
 | Rule | Because |
 | --- | --- |
 | Draw at `AfterForwardAlpha`, main camera only | Before it, stock sea, haze and clouds would cover us |
-| Our buffer stays last there, checked every 0.5 s and at once when the number of buffers changes | ftd-water-realism learns the sky at the same event and would learn our smoke. Most of all from its first 16 pictures |
+| Our buffer is put last there before every picture | ftd-water-realism learns the sky at the same event and would learn our smoke. Most of all from its first 16 pictures. Counting the buffers is not enough: when it starts anew within one frame, their number stays the same |
 | Set `forceIntoRenderTexture`, never put it back | ftd-water-realism puts back what it found, perhaps false, while we still draw |
 | Own copies of colour and depth | Its copies may be stale |
 | Our copies are made anew when size or format change | A copy between unlike textures does nothing and says nothing |
