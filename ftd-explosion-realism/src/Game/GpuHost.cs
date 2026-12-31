@@ -17,12 +17,14 @@ namespace FtdExplosionRealism.Game
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate void RenderEvent(int slot);
         /// <summary>Hulls, both kinds of sea, atmosphere, clouds and glass are drawn. Bloom, colour and sharpening still come.</summary>
         private const CameraEvent When = CameraEvent.AfterForwardAlpha;
+        /// <summary>Hulls and land are drawn, and neither kind of sea is. What is solid is remembered here, so that foam stays off a deck that lies as low as the waves.</summary>
+        private const CameraEvent Early = CameraEvent.AfterForwardOpaque;
         private const string Name = "ftd-explosion-realism";
         private const int Slots = 8;
         private readonly GpuDevice gpu; private readonly BlastGpu blasts;
         private readonly RenderEvent callback; private readonly IntPtr pointer;
         private readonly Picture[] pictures = new Picture[Slots];
-        private readonly CommandBuffer commands = new CommandBuffer { name = Name };
+        private readonly CommandBuffer commands = new CommandBuffer { name = Name }, early = new CommandBuffer { name = Name + " solid" };
         private Camera? camera; private int next, notes, buffers; private uint lastWidth, lastBind; private float nextLook;
         private volatile string? failure;
 
@@ -54,7 +56,7 @@ namespace FtdExplosionRealism.Game
         /// <summary>Call every LateUpdate while there is something to show. Keeps our buffer last at its event, so that ftd-water-realism does not learn our smoke as sky.</summary>
         public void Attach(Camera to)
         {
-            if (camera != to) { Detach(); camera = to; to.AddCommandBuffer(When, commands); nextLook = 0f; }
+            if (camera != to) { Detach(); camera = to; to.AddCommandBuffer(When, commands); to.AddCommandBuffer(Early, early); nextLook = 0f; }
             // Pictures drawn straight to the window are upside down. Never put back: another mod may rely on it, and ftd-water-realism puts back what it found.
             if (!to.forceIntoRenderTexture) to.forceIntoRenderTexture = true;
             // ftd-water-realism learns the sky from its first pictures after it is switched on, so a new buffer is met at once. The list costs an array, the count nothing.
@@ -66,17 +68,20 @@ namespace FtdExplosionRealism.Game
         /// <summary>The next picture's inputs. Slots rotate because the render thread may be a frame or two behind.</summary>
         public Picture Next() { next = (next + 1) % Slots; return pictures[next]; }
         /// <summary>Queue the inputs last given out by Next for the picture about to be taken.</summary>
-        public void Submit() { commands.Clear(); commands.IssuePluginEvent(pointer, next); }
+        public void Submit()
+        {
+            commands.Clear(); early.Clear(); var p = pictures[next]; if (p.Frame.Sea.Z > 0.5f && p.Frame.Sea.W < 0.5f && p.MarkCount + p.LampCount > 0) early.IssuePluginEvent(pointer, next + Slots); commands.IssuePluginEvent(pointer, next);
+        }
         /// <summary>Nothing to show in the coming picture.</summary>
-        public void Rest() => commands.Clear();
+        public void Rest() { commands.Clear(); early.Clear(); }
 
-        public void Detach() { if (camera != null) camera.RemoveCommandBuffer(When, commands); camera = null; }
+        public void Detach() { if (camera != null) { camera.RemoveCommandBuffer(When, commands); camera.RemoveCommandBuffer(Early, early); } camera = null; }
 
         /// <summary>Release once no queued picture can still use it.</summary>
         public bool TryDispose(int since)
         {
             if (Time.frameCount - since <= 6) return false;
-            commands.Release(); blasts.Dispose(); gpu.Dispose(); return true;
+            commands.Release(); early.Release(); blasts.Dispose(); gpu.Dispose(); return true;
         }
 
         private void Render(int slot)
@@ -88,6 +93,7 @@ namespace FtdExplosionRealism.Game
                 var t = gpu.Begin();
                 try
                 {
+                    if (slot >= Slots) { if (t.HasDepth && t.DepthDesc.Samples <= 1) blasts.KeepSolid(t); return; }
                     if (notes < 4 && (t.ColourDesc.Width != lastWidth || t.ColourDesc.Bind != lastBind))
                     {
                         notes++; lastWidth = t.ColourDesc.Width; lastBind = t.ColourDesc.Bind;

@@ -7,6 +7,7 @@ An explosion mod for **From the Depths**. Large blasts blow out: fire, smoke and
 - **What burns matters.** Shells are short and dark, flak is a puff in the air, and magazines and fuel tanks burst with the size the game really gave them instead of the small one it draws.
 - **What is hit matters.** Metal, alloy, wood, stone, glass and earth throw different debris.
 - **Sea and land answer.** Blasts at the surface throw up a column of water, blasts below it a white dome and a plume, and both leave rings and foam. Blasts on land throw up earth or sand.
+- **Smoke trails have body.** Missiles, jets, engines, smoke generators and steam vents leave plumes that swell, drift with the wind and shade themselves.
 - **Smoke lives.** It is simulated on the graphics card, rolls, rises, drifts with the wind and is lit by the sun, the sky and the next explosion.
 - **Fire lights the ships**, from the flash until it has burnt out. It uses real lights of the game.
 - **The nuclear blast** is replaced too.
@@ -42,6 +43,7 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 | `Amount` | Amount of debris and sparks, 0.25 to 2 |
 | `Lights` | Fire lights hulls and land |
 | `Pieces` | Destroyed blocks shatter or crumble. Off: the game's own single loose block |
+| `Smoke` | Missiles, jets, engines, smoke generators and steam vents give off solid smoke. Off: the game's own |
 | `Key` | The key for the controls above, by Unity's name for it |
 
 ## Limits

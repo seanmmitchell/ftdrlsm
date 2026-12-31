@@ -23,6 +23,9 @@ namespace FtdExplosionRealism.Game
             this.inputs = inputs; var ocean = env.Ocean; waves = inputs.RenderOcean && ocean != null && ocean.Hydrofoam != null ? env.GetCurrentWaveSettings() : null; land = !TerrainReadiness.NoTerrainInThisMode;
         }
 
+        /// <summary>Which way the air moves, in metres per second. None if the game says something senseless.</summary>
+        public static Vector3 Wind { get { var wind = WorldSpecification.i?.Physics?.WindDirectionAndMagnitude ?? default; return wind.sqrMagnitude < 1e4f ? wind : default; } }
+
         public float OverSea(Vector3 at) => waves == null ? Blast.Nothing : at.y - UniMath.MainFrame.GetWaterHeightAtFramePoint(waves, at, QueryType.Full);
         public float OverLand(Vector3 at) => land ? at.y - Ground(at) : Blast.Nothing;
         private static float Ground(Vector3 at) => StaticTerrainAltitude.AltitudeForGameWorldPositionInMainFrame(new Vector3(at.x, 0f, at.z));
@@ -39,7 +42,7 @@ namespace FtdExplosionRealism.Game
             var eye = camera.transform.position; seconds = (seconds + Time.deltaTime) % 3000f; d.Eye = new F4(eye.x, eye.y, eye.z, seconds);
             d.Sun = new F4(toSun.X, toSun.Y, toSun.Z, linear ? 0f : 1f); d.Light(sunLight, ambient);
             var fog = Light(RenderSettings.fogColor, 1f, linear); d.Fog = new F4(fog.X, fog.Y, fog.Z, !RenderSettings.fog ? 0f : RenderSettings.fogMode == FogMode.ExponentialSquared ? -RenderSettings.fogDensity : RenderSettings.fogDensity);
-            var wind = WorldSpecification.i?.Physics?.WindDirectionAndMagnitude ?? default; if (!(wind.sqrMagnitude < 1e4f)) wind = default; d.Wind = new F4(wind.x, wind.y, wind.z, damp);
+            var wind = Wind; d.Wind = new F4(wind.x, wind.y, wind.z, damp);
             bool sea = waves != null; float level = 0f; bool under = false;
             if (sea) { level = UniMath.MainFrame.GetWaterHeightAtFramePoint(waves!, eye, QueryType.Waveless); under = OverSea(eye) < 0.15f && inputs != null && !inputs.IsCamInSealedSpace && !inputs.IsCamInAtLeastPartiallySubmergedSealedSpace; } // a dry room in a submarine is not under water
             d.Sea = new F4(level, sea ? waves!.Amplitude : 0f, sea ? 1f : 0f, under ? 1f : 0f);

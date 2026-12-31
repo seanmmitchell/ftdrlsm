@@ -37,7 +37,7 @@ sealed unsafe class Rig : IDisposable
     public void Background()
     {
         G.Default(); G.Targets(Colour, Depth); G.ClearDepth(Depth, Wall); if (Wall > 0f) { G.Clear(Colour, 0.2f, 0.2f, 0.2f, 1f); return; }
-        G.Upload(frame, Picture.Frame); G.Constant(0, frame); G.Pipeline(full, ground, solid, write, both); G.Draw(3);
+        G.Clear(Colour, 0f, 0f, 0f, 1f); G.Upload(frame, Picture.Frame); G.Constant(0, frame); G.Pipeline(full, ground, solid, write, both); G.Draw(3);
     }
 
     public byte[] Bytes() => G.ReadBack(Colour, Linear ? 8 : 4);

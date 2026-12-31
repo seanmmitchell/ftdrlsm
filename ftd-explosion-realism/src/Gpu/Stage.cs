@@ -47,7 +47,7 @@ namespace FtdExplosionRealism.Gpu
             this.limits = limits; if (limits.Clouds > Limits.MostClouds) throw new ArgumentException("too many clouds");
             for (int i = 0; i < limits.Clouds; i++) limits.Place(i, out clouds[i].X, out clouds[i].Y, out clouds[i].Z, out clouds[i].Side);
             for (int i = limits.Clouds; i < clouds.Length; i++) clouds[i].Side = 1;
-            parcels = new Ring(limits.Parcels); sparks = new Ring(limits.Sparks); fine = MathF.Sqrt(limits.Parcels / 32768f) * limits.Amount;
+            knots = new Knot[limits.Knots]; ClearPlumes(); parcels = new Ring(limits.Parcels); sparks = new Ring(limits.Sparks); fine = MathF.Sqrt(limits.Parcels / 32768f) * limits.Amount;
         }
 
         /// <summary>
@@ -104,7 +104,7 @@ namespace FtdExplosionRealism.Gpu
             for (int i = 0; i < live.Length; i++) { live[i].Blast.At += by; live[i].Pose.At += by; }
             for (int i = 0; i < clouds.Length; i++) { ref var o = ref clouds[i].Data.Origin; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
             for (int i = 0; i < LampCount; i++) { ref var o = ref Lamps[i].At; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
-            eye += by; ShiftEffects(by);
+            eye += by; ShiftEffects(by); ShiftFires(by); ShiftPlumes(by);
         }
 
         /// <summary>Forget everything at once, for example when a battle is left.</summary>
@@ -112,7 +112,7 @@ namespace FtdExplosionRealism.Gpu
         {
             // What still lies in the GPU's rings carries stamps that never come back, so it dies with the next picture.
             Array.Clear(live, 0, live.Length); for (int i = 0; i < clouds.Length; i++) { clouds[i].Used = clouds[i].Built = false; clouds[i].Data = default; }
-            waitingCount = LampCount = Blasts = CloudsInUse = 0; owed = 0f; parcels.Clear(); sparks.Clear(); Alive = false; ClearEffects();
+            waitingCount = LampCount = Blasts = CloudsInUse = 0; owed = 0f; parcels.Clear(); sparks.Clear(); Alive = false; ClearEffects(); ClearFires(); ClearPlumes();
         }
 
         /// <summary>Let time pass. 0 while the game is paused. Below 10 pictures a second the blast slows down rather than jump.</summary>
@@ -132,7 +132,7 @@ namespace FtdExplosionRealism.Gpu
                 if (c.Spent > c.Life) { c.Used = false; d.Place.W = 0f; continue; }
                 any = true; if (HasGrid(i)) CloudsInUse++; d.Floor.W *= MathF.Exp(-seconds / (1.5f + c.Size * 0.22f)); d.Look.X += (c.Size - d.Look.X) * (1f - MathF.Exp(-6f * seconds));
             }
-            StepEffects(seconds); Alive = any || Blasts > 0 || EffectsAlive; if (!Alive && waitingCount == 0) owed = 0f; // no picture is taken in quiet times, and the next blast must not catch up on them
+            StepEffects(seconds); StepFires(seconds); StepPlumes(seconds); Alive = any || Blasts > 0 || EffectsAlive || FiresKnown > 0 || PlumesKnown > 0; if (!Alive && waitingCount == 0) owed = 0f; // no picture is taken in quiet times, and the next blast must not catch up on them
         }
 
         /// <summary>
@@ -158,7 +158,7 @@ namespace FtdExplosionRealism.Gpu
             }
             int shown = 0; for (int i = 0; i < limits.Clouds; i++) if (clouds[i].Used && clouds[i].Built) { order[shown] = i; key[shown++] = -(clouds[i].Data.Origin.Xyz - eye).Length; } // until its first turn the grid still holds what was there before
             Array.Sort(key, order, 0, shown); for (int k = 0; k < shown; k++) p.Clouds[k].Build.Z = order[k]; // far to near
-            p.CloudCount = limits.Clouds; p.LampCount = LampCount; Array.Copy(Lamps, p.Lamps, LampCount); FillEffects(p);
+            p.CloudCount = limits.Clouds; p.LampCount = LampCount; Array.Copy(Lamps, p.Lamps, LampCount); FillEffects(p); FillFires(p); FillPlumes(p);
             Array.Copy(waiting, p.Emitters, waitingCount); p.EmitterCount = waitingCount; p.ParcelBirths = parcels.Births; p.SparkBirths = sparks.Births; waitingCount = parcels.Births = sparks.Births = 0;
             f.Step = new F4(owed, limits.Parcels, limits.Sparks, limits.CellsPerPicture); if (owed > 0f) picture = picture + 1 & 63; owed = 0f; // the grain of the view rays moves with this number, so it rests in a pause
             f.March = new F4(limits.RaySteps, limits.Divide, picture, shown); f.Count = new F4(p.LampCount, p.FrontCount, p.MarkCount, p.EmitterCount);

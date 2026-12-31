@@ -76,6 +76,26 @@ Sprites (`Wisp`) are kept for what is too thin for a grid: fragment trails, dust
 | 5 to 12 m | middle cloud, trails, wave above 6 m |
 | above 12 m | large cloud, everything |
 
+### Fires that last
+
+Blocks that burn, and holes out of which a blast still licks. `Stage.Fires` cuts a craft into cubes of 12 m. What burns in one cube is a hearth of up to 64 places 3 m apart, and each place is a flame. Its height follows from all that burns around it, so a few blocks burn low and a whole deck burns high. Fires grow and die down over a second or so.
+
+`Kindle` turns the flames of a hearth into a small volume of 24 x 32 x 24 cells: how far the fire reaches, the smoke above it, the embers at its foot. `FlamePixel` marches through that at half resolution, between `March` and `Calm`. Noise breaks it into tongues. The noise hangs on the seconds since the gas left the foot, so it rises ever faster and is drawn out on the way, and blocks side by side make one fire. Wind and the speed of the craft bend it.
+
+The black smoke above it is a plume, see below.
+
+Ceilings: `Hearths` drawn at once (the largest on the screen first, the others fade), `FlameSteps` for one ray, `FlameBudget` for all rays of a picture. While nothing burns, nothing of this runs.
+
+### Smoke that is poured out
+
+Trails of missiles, exhausts of jets and engines, smoke generators, steam, and the smoke of fires. All of them are long and thin, so a grid would waste its cells and sprites show as cards. `Stage.Plumes` keeps each as a string of **knots**. A knot is born at the source, keeps the speed of the gas for a moment, then hangs in the wind, rises, swells and thins out. Whoever smokes calls `Stage.Puff` once per picture with a key of its own. If the calls stop, the string is cut loose and fades from its old end.
+
+`PlumePixel` marches through the piece between two knots, a cone with round flanks. Noise cuts lumps out of it. The noise hangs on the place where the smoke was born and on its own radius, so lumps swell with the smoke and do not swim. Sun is dimmed by what lies between a step and the skin of the tube, the sky comes from above, a fresh rocket trail glows at the nozzle. Lumps smaller than a pixel are smoothed away, or a distant trail would sparkle.
+
+`Game/SmokeWatch` finds the sources. The game keeps every regulated particle system in one list, and each new entry is looked at once, by name. For a source we take over, only the drawing of the game's particles is switched off (`forceRenderingOff`). They still live, so size, life, rate and colour can be read from them, and switching back shows them at once. Fuel engines and steam vents share one system for the whole world: there the birth places of new particles are gathered into vents on the craft. A missile's glowing ribbon goes too, because it shone through a hundred metres of smoke.
+
+Ceilings: 256 plumes, `Knots` in all, `PlumeSteps` for one ray, `PlumeBudget` for a picture. Of the sources only the nearest are taken over, and the others keep the game's smoke. When there is only smoke and fire and no cloud, the passes for parcels are skipped, and when none of the smoke is in view the card does nothing at all.
+
 ## Data
 
 Defined in `Core/Blast`, `Gpu/Inputs` and `Shaders/Common.hlsli`. The last two are twins.
@@ -119,7 +139,7 @@ Targets at High, 1440p, RTX 4070 Ti SUPER: under 1 ms GPU in a typical fight, un
 - Pictures of ammunition and fuel blocks ask for size 2 to 6 whatever burned. The true size is in `ExplosionRegulator.Forces` for one physics step (host only). `Stage.Grow` takes it. This is the magazine blast that players look forward to.
 - The nuclear blast uses a prefab of its own (`R_MuzzleFlashExplosion.NuclearExplosion`).
 - A killed block stays in the grid with `IsAlive` false. That is how a hole is known. `AllBasicsRestricted.Dead` lists them in order.
-- Left alone in version 1: muzzle flashes, EMP, plasma, lasers, block smash, impacts, shell splashes, ship fires.
+- Left alone: muzzle flashes, EMP, plasma, lasers, block smash, impacts, shell splashes, ship fires, the flames of jets and missiles.
 - The game's second cameras show no blasts while the mod is on.
 
 ### Vents
@@ -159,9 +179,9 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 | Folder | What |
 | --- | --- |
 | `src/Core` | `Blast`, `Limits`, `Maths`, `VentFinder`. `Pieces`, `PieceShapes`, `PieceTypes`, `PieceWriter`. No Unity types |
-| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
-| `src/Shaders` | `Parcels`, `Clouds`, `Grid` for gas. `Wisps`, `List`, `Sparks`, `Waves`, `Sea`, `Glare`, `Effects` for the rest |
-| `src/Game` | `Plugin`, `Settings`, `Overlay`, `Api`. `ExplosionHook`, `NukeHook`, `BlastTracker` note blasts. `HullGrid`, `HullWatch`, `Surroundings` read the world. `DebrisTrails`, `LightPool`. `PieceDirector`, `PieceWatch`, `PieceMesh` for broken blocks. `Director` runs it, `GpuHost` meets the render thread |
+| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `Stage.Fires` and `Stage.Plumes` with their halves of `BlastGpu`, `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
+| `src/Shaders` | `Parcels`, `Clouds`, `Grid` for gas. `Wisps`, `List`, `Sparks`, `Waves`, `Sea`, `Glare`, `Effects` for the rest. `Fires`, `Plumes` |
+| `src/Game` | `Plugin`, `Settings`, `Overlay`, `Api`. `ExplosionHook`, `NukeHook`, `BlastTracker` note blasts. `HullGrid`, `HullWatch`, `Surroundings` read the world. `DebrisTrails`, `LightPool`, `SmokeWatch` (who smokes). `PieceDirector`, `PieceWatch`, `PieceMesh` for broken blocks. `Director` runs it, `GpuHost` meets the render thread |
 | `tests`, `tools` | See below |
 
 `bin`, `obj` and `build` are shared, so two people who work at once need a copy each.
@@ -169,8 +189,8 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 ## Tests
 
 - **`tests`** run the real GPU code on the processor (WARP). Layout twins, atlas places, ceilings, finite numbers in linear light, nothing left at the end, picture untouched when nothing lives, a new size or format of the picture, eight pictures in turn, nothing left when the start fails half way, origin shift, no allocation, vents of known hulls.
-- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`. Options for quality, sun, distance and `flip=1`, the upside-down matrix of the game.
-- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card.
+- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, and smoke `funnel`, `generator`, `jet`, `salvo`. Options for quality, sun, distance and `flip=1`, the upside-down matrix of the game.
+- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it.
 
 ### Measured and not
 
@@ -178,18 +198,21 @@ In hidden copies of the game (4.4.5.1, one ship of 8531 blocks, RTX 4070 Ti SUPE
 
 **Seen working:** the hook, all four qualities, on and off, the pause, a shift of the origin, the camera inside smoke, blasts in the air and on the sea, fire that leaves the breach 0.08 s after the blast together with the pieces, a magazine below the waterline that presses through the deck, plates that are shot off, and burned wood that chars and crumbles.
 
-**Times** by the mod's own clocks, in ms. The card was at most 2 % busy before each run. "With water" is the current build. "Alone" is the one before it, which differs only in when a sealed hull lets its jets out.
+Also a salvo of missiles, jets, an engine and smoke generators (the stock Lamprey), a pause and a shift of the origin while they smoke, the game's own smoke back at once when ours goes, and foam that stays off a deck lying in the sea.
+
+**Times** by the mod's own clocks, in ms. The card was at most 2 % busy before each run, and 6 % before the runs "with water" and of the salvo, which are the current build. "Alone" is an older one, without fires and plumes.
 
 | Scene | Card, alone | Card, with water | Main thread |
 | --- | --- | --- | --- |
-| Nothing going on | 0 | 0 | 0.01 to 0.03 |
-| One blast of 12 m | 0.60 to 0.66 | 0.69 to 0.84 | 0.01 to 0.02 |
-| 5 blasts of 6 m a second, 15 clouds | 1.3 | 1.6 to 1.8 | 0.03 to 0.05 |
-| 5 blasts of 14 m a second, 11 to 14 clouds | 2.5 to 2.8 | 2.4 to 2.5 | 0.03 to 0.04 |
-| Hits on a ship, 23 to 50 pieces | 0.9 to 1.0 | 1.0 | 0.24 to 0.33 |
-| 90 blocks at once, about 200 pieces | 0.2 | 0.1 to 0.2 | 0.34 to 0.74 |
+| Nothing going on | 0 | 0 when no smoke is in view | 0.01 to 0.07 |
+| One blast of 12 m | 0.60 to 0.66 | 0.73 to 0.82 | 0.05 to 0.07 |
+| 5 blasts of 6 m a second, 15 clouds | 1.3 | 1.3 to 1.4 | 0.07 to 0.09 |
+| 5 blasts of 14 m a second, 11 to 14 clouds | 2.5 to 2.8 | 2.6 to 2.7 | 0.10 |
+| Hits on a ship, 23 to 50 pieces | 0.9 to 1.0 | 0.9 to 1.1 | 0.19 to 0.33 |
+| 90 blocks at once, about 200 pieces | 0.2 | 0.3 | 0.34 to 0.74 |
+| Engines and a salvo, 12 to 19 plumes | 0.42 to 0.48 | not measured | 0.13 to 0.22 |
 
-A fight misses the aim of 1 ms on the card, and many pieces miss the one of 0.2 ms on the processor. In whole frames the mod added about 1 ms in a fight, with or without water, and up to 1.8 ms with hits on the ship. Two turns of the same scene differed by up to 4 ms, and by 7 ms with 90 blocks at once, so take these as rough.
+A fight misses the aim of 1 ms on the card, and many pieces miss the one of 0.2 ms on the processor. In whole frames the mod added about 1 ms in a fight, 2 ms in the heavy one, up to 1.8 ms with hits on the ship, and about half a millisecond with the salvo. Two turns of the same scene differed by up to 4 ms, and by 7 ms with 90 blocks at once, so take these as rough.
 
 **Not known yet**
 
@@ -201,6 +224,9 @@ A fight misses the aim of 1 ms on the card, and many pieces miss the one of 0.2 
 
 ftd-water-realism's lessons hold here too. New ones:
 
+- **Tell the sea from what floats on it.** Foam went onto everything flat near sea level, so it lay on the deck of every sinking ship. `KeepSolid` now copies the depth of hulls and land before any sea is drawn, and `SeaPixel` leaves alone what was solid already.
+- **Hang the noise by the speed the smoke ends up with.** Gas leaves a generator at 11 m/s and drifts at 3. Hung by the speed at the opening, its lumps were pressed flat as it braked and showed as upright stripes.
+- **Fill new memory with rubbish in tests.** A fresh texture usually holds zeros, so reading it too early shows once in many runs. `GpuDevice.Litter` makes it show every time. It found that the tests' own backdrop never set its alpha.
 - **Winding differs.** The game's matrix for drawing into a texture is upside down, the lab's is not, so culling by winding shows the wrong side in one of them. `BoxVertex` works out the far sides itself.
 - **Added alpha is not covering alpha.** ftd-water-realism's blend state adds alpha. For smoke over smoke it must follow the colour's rule, or cover goes past 1 and smoke turns black. The device layer does this now.
 - **Dim smoke slower than the straight ray says.** One exponential makes every thick cloud black inside. Light turns many times in smoke, so `Shade` adds a slow part.

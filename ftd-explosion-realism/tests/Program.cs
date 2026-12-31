@@ -9,7 +9,8 @@ if (!card) { var me = Process.GetCurrentProcess(); me.PriorityClass = ProcessPri
 Suite.Only = args.FirstOrDefault(a => a.StartsWith("only="))?[5..]; Suite.Part = args.FirstOrDefault(a => a.StartsWith("part="))?[5..].Split('/').Select(int.Parse).ToArray();
 var clock = Stopwatch.StartNew();
 GpuDevice g; try { g = GpuDevice.Create(false, !card); } catch (GpuException e) { Console.WriteLine($"No Direct3D 11 device: {e.Message}"); return 1; }
-LayoutTests.Run(); DeviceTests.Run(g); StageTests.Run(); VentTests.Run(); PieceTests.Run(); PictureTests.Run(g); LoadTests.Run(g);
+g.Litter = args.Contains("clean") ? (byte)0 : (byte)0xBE; // new memory holds -1.7 as a half and -0.37 as a float, so whoever reads before writing is found out
+LayoutTests.Run(); DeviceTests.Run(g); StageTests.Run(); VentTests.Run(); PieceTests.Run(); PictureTests.Run(g); PlumeTests.Run(g); FireTests.Run(g); LoadTests.Run(g);
 Suite.Test("the device was never lost", () => Suite.Check(g.RemovedReason == 0, $"0x{g.RemovedReason:X8}"));
 Console.WriteLine($"\n{Suite.Passed} passed, {Suite.Failed} failed, {Suite.Awaited} failed as expected, {Suite.Early} passed that were expected to fail, {clock.Elapsed.TotalSeconds:F0} s on the {(card ? "card" : "processor")}");
 return Suite.Failed == 0 ? 0 : 1;

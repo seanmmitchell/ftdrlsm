@@ -1,5 +1,6 @@
 using System.Numerics;
 using FtdExplosionRealism.Core;
+using FtdExplosionRealism.Gpu;
 
 /// <summary>One blast of a scene. Hit: how far blocks die around it, 0.05 s later as in the game. Grow: its true size, known one step later, as for magazines.</summary>
 sealed record Shot(float Time, Blast Blast, float Hit = 0f, float Grow = 0f)
@@ -10,8 +11,8 @@ sealed record Shot(float Time, Blast Blast, float Hit = 0f, float Grow = 0f)
 /// <summary>What goes off where, and from where it is seen.</summary>
 sealed class Scene
 {
-    public const string All = "air,big,breach,sea,deep,volley,fight,deck,magazine,sealed,land,night,inside";
-    public readonly List<Shot> Shots = []; public Ship? Ship; public Vector3 Eye, Look; public string Light = "noon"; public bool Sea = true;
+    public const string All = "air,big,breach,sea,deep,volley,fight,deck,magazine,sealed,land,night,inside,burning,blaze,burningnight,ember,salvo,funnel,jet";
+    public readonly List<Shot> Shots = []; public readonly List<F4> Burning = []; public readonly List<Func<float, (bool on, V3 at, V3 gas, Smoke smoke)>> Smokes = []; public Ship? Ship; public Vector3 Eye, Look; public string Light = "noon"; public bool Sea = true;
     public readonly float Size;
 
     /// <param name="size">Of the largest blast, 0 for the usual one of the scene.</param>
@@ -41,6 +42,39 @@ sealed class Scene
                 Ship = new Ship(); Eye = new(52, 15, 40); Look = new(8, 9, 0);
                 (float x, float y, float z)[] at = [(19, 0.5f, 6), (7, 3.5f, -4), (24, 0.5f, -13), (0, 19, 8), (7.2f, 2.5f, 10), (16, 0.5f, 17), (3, 11, -6), (-15, 0.5f, 3), (7, 4, -14), (13, 14, -2)];
                 for (int i = 0; i < at.Length; i++) { bool skin = at[i].x is >= 7 and < 8; Shots.Add(new(i * 0.13f, At(at[i].x, at[i].y, at[i].z, s * (0.75f + 0.05f * (i * 7 % 10)), (uint)i, skin ? Contact.Skin : Contact.Free, skin ? starboard : default), skin ? 2.4f : 0f)); }
+                break;
+            case "burning": case "blaze": case "burningnight": case "ember": // fires that last: a few blocks at the bow, a patch amidships, much of the deck aft, and some of the side
+                Ship = new Ship(); Eye = new(34, 13, 30); Look = new(0, 9, 0); if (name == "burningnight") Light = "night";
+                void Fire(float x, float y, float z, float w) => Burning.Add(new F4(x, y == Ship.Deck ? y + 0.6f : y, z, w)); var dice = new Random((int)seed);
+                if (name != "blaze") { Fire(0, Ship.Deck, 19, 0.8f); if (name == "ember") { Eye = new(7, 11, 27); Look = new(0, 8, 19); break; } for (int i = 0; i < 9; i++) Fire(-1 + i % 3, Ship.Deck, 9 + i / 3, 0.7f); for (int i = 0; i < 5; i++) Fire(6.4f, 2 + i % 2, 2 + i, 0.7f); }
+                for (int x = -5; x <= 5; x++) for (int z = name == "blaze" ? -20 : -21; z <= (name == "blaze" ? 14 : -13); z++) if (dice.NextDouble() < 0.6) Fire(x, Ship.Deck, z, 0.8f);
+                break;
+            case "salvo": // six missiles out of the deck, which turn over and fly off, and a cold launch from the side
+                Ship = new Ship(); Eye = new(58, 14, 46); Look = new(6, 17, 0);
+                for (int i = 0; i < 6; i++)
+                {
+                    int k = i; float start = 0.2f + k * 0.55f; Smokes.Add(time =>
+                    {
+                        float t = time - start; if (t < 0f || t > 9f) return (false, default, default, default); V3 Path(float u) { float over = MathF.Max(u - 0.5f, 0f), run = 34f * over * over / (1f + 0.17f * over); return new V3(-3 + k % 2 * 5 + run * (0.55f + 0.12f * k), Ship.Deck + 1 + 26f * u / (1f + 0.30f * u) + 5f * u * MathF.Exp(-u), -14 + k * 2.5f + run * (0.50f - 0.16f * k)); }
+                        var at = Path(t); var speed = (Path(t + 0.01f) - at) * 100f; return (true, at, speed * -0.05f + new V3(0, t < 0.35f ? 3 : 0, 0), Smoke.Rocket(0.42f + 0.05f * (k % 3), 9f));
+                    });
+                }
+                break;
+            case "generator": // smoke generators as in the game: blown out fast, then braked by the air
+                Ship = new Ship(); Eye = new(34, 14, 26); Look = new(12, 7, -2);
+                foreach (float z in new[] { -8f, 6f }) { float along = z; Smokes.Add(_ => (true, new V3(6.8f, 6, along), new V3(11, 0, 0), Generator())); }
+                Smoke Generator() { var s = Smoke.Funnel(1.18f, 0.75f, 7f, new V3(0.17f, 0.165f, 0.16f)); s.Grow *= 1.7f; s.Rise = 3f; return s; }
+                break;
+            case "funnel": // black smoke, a grey exhaust, steam, and a hole in the side that smokes
+                Ship = new Ship(); Eye = new(40, 16, 34); Look = new(2, 13, 0);
+                Smokes.Add(_ => (true, new V3(0, Ship.Top + 1.2f, -3), new V3(0, 6, 0), Smoke.Funnel(0.9f, 1.3f, 11f, new V3(0.05f, 0.047f, 0.044f))));
+                Smokes.Add(_ => (true, new V3(-1, Ship.Deck + 1.2f, 14), new V3(0, 5, 1), Smoke.Funnel(0.35f, 0.5f, 5f, new V3(0.22f, 0.215f, 0.21f))));
+                Smokes.Add(_ => (true, new V3(2, Ship.Deck + 1f, -17), new V3(0, 7, 0), Smoke.Funnel(0.5f, 0.55f, 4.5f, new V3(0.75f, 0.76f, 0.78f))));
+                Smokes.Add(_ => (true, new V3(6.8f, 3, 5), new V3(2.2f, 1.5f, 0), Smoke.Funnel(1.1f, 1.5f, 10f, new V3(0.045f, 0.041f, 0.038f))));
+                break;
+            case "jet": // close behind and beside a rocket that turns
+                Eye = new(10, 9, 22); Look = new(0, 11, 0);
+                Smokes.Add(t => { V3 Path(float u) => new V3(-44 + 34f * u - 2.6f * u * u, 9 + 3f * MathF.Sin(u * 0.9f), -6 + 7f * MathF.Sin(u * 0.8f)); var at = Path(t); return (true, at, (Path(t + 0.01f) - at) * -5f, Smoke.Rocket(0.45f, 9f)); });
                 break;
             case "fight": // what the first run in the game met: some twenty large shells in three seconds, far away
                 Eye = new(225, 32, -95); Look = new(0, 45, 0); for (int i = 0; i < 22; i++) { float a = i * 2.4f, r = 14f + 9f * MathF.Sqrt(i); Shots.Add(new(i * 0.13f, At(MathF.Cos(a) * r, 52f + 34f * MathF.Sin(i * 1.7f), MathF.Sin(a) * r, i % 4 == 3 ? 1f : s, (uint)i))); }

@@ -19,6 +19,8 @@ namespace FtdExplosionRealism.Gpu
             int f = frame % Frames; if (used[f] > 0) Read(f);
             used[f] = 0; g.BeginQuery(spans[f]); open = true; Mark("");
         }
+        /// <summary>A picture in which nothing ran.</summary>
+        public void Rest() { if (!Enabled) return; Total *= 0.9; foreach (var name in new List<string>(Ms.Keys)) Ms[name] *= 0.9; }
         public void Mark(string name) { if (!open) return; int f = frame % Frames; if (used[f] >= Most) return; names[f, used[f]] = name; g.EndQuery(stamps[f, used[f]++]); }
         public void End() { if (!open) return; g.EndQuery(spans[frame % Frames]); open = false; frame++; }
 
@@ -33,6 +35,7 @@ namespace FtdExplosionRealism.Gpu
                 last = t;
             }
             foreach (var p in sum) Ms[p.Key] = Ms.TryGetValue(p.Key, out double old) ? old + (p.Value - old) * 0.1 : p.Value;
+            foreach (var name in new List<string>(Ms.Keys)) if (!sum.ContainsKey(name)) Ms[name] *= 0.9; // a pass that did not run costs nothing
             double total = (last - first) * 1000.0 / span[0]; Total = Total == 0 ? total : Total + (total - Total) * 0.1;
         }
         public void Dispose() { foreach (var s in stamps) s.Dispose(); foreach (var s in spans) s.Dispose(); }

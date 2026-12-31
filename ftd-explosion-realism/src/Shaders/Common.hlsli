@@ -32,6 +32,10 @@ struct Emitter
     uint First, Number, Start, Kind, Cloud, Stamp, Seed, Shape;
 };
 
+struct Hearth { float4 At, Low, High, Place, Way, Look; }; // what the noise hangs on, sea level; box, first flame; box, flames; first cell in the volume, steps; which way it rises, how fast at the foot; fade, seed, soot, noise per metre
+struct Flame { float4 At, Body; };         // foot, height; radius, strength, how far its tip is drawn aside in x and z
+struct Puff { float4 A, B, CutA, CutB, RootA, RootB, Look, Tint; }; // w: radius; w: light swallowed per metre; w: age; noise per metre, glow, steps, how fast the glow fades; w: how long it lasts
+
 #define MOST_CLOUDS 64
 cbuffer CloudList : register(b1) { Cloud Clouds[MOST_CLOUDS]; };
 cbuffer LampList : register(b2) { Lamp Lamps[8]; };
@@ -39,6 +43,8 @@ cbuffer FrontList : register(b3) { Front Fronts[8]; };
 cbuffer MarkList : register(b4) { Mark Marks[16]; };
 cbuffer EmitterList : register(b5) { Emitter Emitters[64]; };
 cbuffer PassData : register(b6) { uint4 Which; };   // of one dispatch or draw, for example the cloud
+cbuffer HearthList : register(b7) { Hearth Hearths[24]; };
+cbuffer FlameList : register(b8) { Flame Flames[24 * 32]; };
 
 #define SMOKE 0
 #define WISP 1

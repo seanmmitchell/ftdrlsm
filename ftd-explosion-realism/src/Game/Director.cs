@@ -27,11 +27,11 @@ namespace FtdExplosionRealism.Game
 
         private readonly Request[] requests = new Request[MostRequests]; private int requestCount;
         private readonly Stopwatch clock = new Stopwatch(); private readonly List<(GpuHost host, int since)> leaving = new List<(GpuHost, int)>();
-        private readonly HullWatch hulls = new HullWatch(); private readonly Surroundings around = new Surroundings(); private readonly DebrisTrails debris = new DebrisTrails(); private BlastTracker blasts = null!; private PieceDirector pieces = null!;
+        private readonly HullWatch hulls = new HullWatch(); private readonly Surroundings around = new Surroundings(); private readonly DebrisTrails debris = new DebrisTrails(); private readonly SmokeWatch smoke = new SmokeWatch(); private BlastTracker blasts = null!; private PieceDirector pieces = null!;
         private Settings settings = null!; private Overlay overlay = null!; private LightPool lights = null!; private NukeHook nuke = null!;
         private ExplosionHook? hook; private GameObject? nothing; private GpuHost? host; private Stage? stage; private Limits limits = null!; private Camera? view; private Vector3 eye; private string? stopped; private bool told; private volatile bool prepared;
 
-        internal Settings Settings => settings; internal Stage? Stage => stage; internal GpuHost? Host => host; internal BlastTracker Blasts => blasts; internal PieceDirector Pieces => pieces;
+        internal Settings Settings => settings; internal Stage? Stage => stage; internal GpuHost? Host => host; internal BlastTracker Blasts => blasts; internal PieceDirector Pieces => pieces; internal SmokeWatch Smoke => smoke;
         internal double MainMs { get; private set; } internal double RenderMs => host?.CpuMs ?? 0; internal double GpuMs => host?.GpuMs ?? 0;
         /// <summary>Explosions noted since the start.</summary>
         internal int Requests { get; private set; }
@@ -57,7 +57,7 @@ namespace FtdExplosionRealism.Game
         // The game moved its coordinates. OriginMoved sounds like the event for this, but fires every frame.
         private void OnFrameShifted(UniversalFrame frame, UniversalTransform from, UniversalTransform to, Vector3d delta)
         {
-            var by = delta.ToSingle(); stage?.Shift(BlastTracker.V(by)); blasts.Shift(by); hulls.Shift(by); debris.Shift(by); pieces.Shift(by); eye += by;
+            var by = delta.ToSingle(); stage?.Shift(BlastTracker.V(by)); blasts.Shift(by); hulls.Shift(by); debris.Shift(by); smoke.Shift(by); pieces.Shift(by); eye += by;
             for (int i = 0; i < requestCount; i++) requests[i].At += by;
             for (int i = 0; i < Api.Where.Length; i++) Api.Where[i] += new Vector4(by.x, by.y, by.z, 0f);
         }
@@ -70,7 +70,7 @@ namespace FtdExplosionRealism.Game
         }
 
         /// <summary>A battle was left.</summary>
-        private void Forget() { requestCount = 0; NukeHook.Went.Clear(); blasts.Clear(); debris.Clear(); pieces.Clear(); stage?.Clear(); lights.Off(); host?.Rest(); }
+        private void Forget() { requestCount = 0; NukeHook.Went.Clear(); blasts.Clear(); debris.Clear(); smoke.Release(); pieces.Clear(); stage?.Clear(); lights.Off(); host?.Rest(); }
 
         /// <summary>Called by the hook, often several times per frame and before the damage is worked out. Only takes a note. False for what we would not show: the game then does.</summary>
         private bool Note(float size, Vector3 at)
@@ -109,8 +109,8 @@ namespace FtdExplosionRealism.Game
             requestCount = blasts.Take(requests, requestCount, stage!, limits, eye, until); float seconds = Time.deltaTime; // 0 while paused
             blasts.Step(stage!, seconds, Math.Max(until, Stopwatch.GetTimestamp() + Ticks(blasts.Urgent ? UrgentMs : LeastMs)));
             pieces.Step(settings.Pieces, settings.Quality, settings.Amount, stage!, camera, eye, seconds); // before the trails, so that they do not follow what it takes away
-            debris.Step(stage!, blasts, around, seconds); hulls.Note();
-            stage!.Step(seconds, here); if (settings.Lights) lights.Show(stage.Lamps, stage.LampCount); else lights.Off();
+            debris.Step(stage!, blasts, around, seconds); hulls.Note(); stage!.Wind = BlastTracker.V(Surroundings.Wind); smoke.Step(settings.Smoke, stage, around, eye, limits.Range, seconds);
+            stage.Step(seconds, here); if (settings.Lights) lights.Show(stage.Lamps, stage.LampCount); else lights.Off();
             if (stage.Alive) host.Attach(camera);
         }
 

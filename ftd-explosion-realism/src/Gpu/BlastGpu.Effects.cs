@@ -9,7 +9,7 @@ namespace FtdExplosionRealism.Gpu
         private ComObject glareVs = null!, sparkVs = null!, sparkPs = null!, wispVs = null!, wispPs = null!, seaPs = null!, wavePs = null!, glareBright = null!, glareDown = null!, glareUp = null!, glareOver = null!, soft = null!, screen = null!, more = null!;
         private Resource seenWisps = null!, seenSparks = null!, draws = null!;
         private readonly Resource?[] glare = new Resource?[4]; // 1/4 of the picture, then half of that each time
-        private float wispsLeft, sparksLeft, hotLeft;          // seconds until the last one that was born is gone for certain. At 0 their passes are skipped
+        private float parcelsLeft, wispsLeft, sparksLeft, hotLeft; // seconds until the last one that was born is gone for certain. At 0 their passes are skipped
 
         /// <summary>From the constructor, on any thread: create only, never use the context.</summary>
         private void MakeEffects(Func<string, byte[]> shader)
@@ -28,10 +28,10 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>Parcels is bound for writing at u0, reach at u1, boxes at u2. Births of the shapes Trail and Kick and all movement of wisps, before the clouds move.</summary>
         private void SimulateEffects(Picture p)
         {
-            float dt = p.Frame.Step.X; bool born = false; wispsLeft = MathF.Max(0f, wispsLeft - dt); sparksLeft = MathF.Max(0f, sparksLeft - dt); hotLeft = MathF.Max(0f, hotLeft - dt);
+            float dt = p.Frame.Step.X; bool born = false; wispsLeft = MathF.Max(0f, wispsLeft - dt); sparksLeft = MathF.Max(0f, sparksLeft - dt); parcelsLeft = MathF.Max(0f, parcelsLeft - dt); hotLeft = MathF.Max(0f, hotLeft - dt);
             for (int i = 0; i < p.EmitterCount; i++)
             {
-                ref var e = ref p.Emitters[i]; float until = e.Speed.W + e.Body.W + 0.1f; if (e.Stuff.X > 0.3f && e.Kind < Kind.Ember) hotLeft = MathF.Max(hotLeft, e.Speed.W + 2.5f);
+                ref var e = ref p.Emitters[i]; float until = e.Speed.W + e.Body.W + 0.1f; if (e.Kind < Kind.Ember) parcelsLeft = MathF.Max(parcelsLeft, until + 0.5f); if (e.Stuff.X > 0.3f && e.Kind < Kind.Ember) hotLeft = MathF.Max(hotLeft, e.Speed.W + 2.5f);
                 if (e.Kind >= Kind.Ember) sparksLeft = MathF.Max(sparksLeft, until + 1f); // 1: a splash lives on
                 else if (e.Kind == Kind.Wisp || e.Shape == Shape.Trail || e.Shape == Shape.Kick) { wispsLeft = MathF.Max(wispsLeft, until); born = true; }
             }
@@ -58,7 +58,7 @@ namespace FtdExplosionRealism.Gpu
         {
             bool sea = p.Frame.Sea.Z > 0.5f && p.Frame.Sea.W < 0.5f && p.MarkCount + p.LampCount > 0, waves = p.FrontCount > 0; if (!sea && !waves) return false;
             g.Targets(t, false); g.PsRead(2, noise); g.PsRead(5, sceneDepth);
-            if (sea) { g.PsRead(4, scene); g.Pipeline(fullVs, seaPs, solid, always, anySide); g.Draw(3); Clock.Mark("sea"); }
+            if (sea) { g.PsRead(4, scene); g.PsRead(9, solidFresh ? solidDepth : null); solidFresh = false; g.Pipeline(fullVs, seaPs, solid, always, anySide); g.Draw(3); Clock.Mark("sea"); }
             if (waves) { if (sea) { g.PsRead(4, null); g.CopyColour(scene!, t); } g.PsRead(4, scene); g.Pipeline(fullVs, wavePs, solid, always, anySide); g.Draw(3); Clock.Mark("waves"); }
             g.PsRead(4, null); return true;
         }
@@ -76,8 +76,8 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>Last, at full resolution: glare, then sharp sparks.</summary>
         private void OverSmoke(Picture p, in Target t)
         {
-            bool smoke = p.Frame.March.W > 0f || wispsLeft > 0f;
-            if (p.LampCount > 0 || hotLeft > 0f && smoke) Glare(p, t, smoke);
+            bool fire = p.HearthCount > 0, smoke = p.Frame.March.W > 0f || wispsLeft > 0f || fire || puffs > 0;
+            if (p.LampCount > 0 || fire || hotLeft > 0f && smoke) Glare(p, t, smoke);
             if (sparksLeft <= 0f) return;
             g.Upload(passCb, new F4(BitConverter.Int32BitsToSingle(smoke ? 1 : 0), 0f, 0f, 0f)); g.Targets(t, true); g.VsRead(0, Sparks); g.VsRead(1, seenSparks); g.VsRead(6, smoke ? half : null); g.VsRead(7, smoke ? halfFar : null); g.PsRead(2, noise);
             g.Pipeline(sparkVs, sparkPs, soft, test, anySide); g.DrawIndirect(draws, 16); g.VsRead(0, null); g.VsRead(1, null); g.VsRead(6, null); g.VsRead(7, null); Clock.Mark("draw sparks");

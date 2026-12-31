@@ -1,11 +1,13 @@
 // Runs the real GPU code on the processor, without the game, and saves a strip of pictures over time.
 // Lab <shader folder> <lab shader folder> <output folder> [options]
-//   scene=big        air big breach sea deep volley fight deck magazine sealed land night inside. Lab.sh also takes a list, or all
+//   scene=big        air big breach sea deep volley fight deck magazine sealed land night inside burning blaze burningnight ember. Lab.sh also takes a list, or all
+//   until=seconds    from then on nothing burns any more (scenes burning, blaze, ember)
 //   times=0.03,0.1,0.3,1,3,6   size=640x400 (of one picture)   quality=High   seed=1   one=1 (also saves each picture by itself)   name=file name
 //   blast=metres     cause=Shell|Flak|Magazine|Fuel|Nuke        wind=x,z   damp=0.7   sail=m/s (the ship moves ahead)
 //   sun=noon|low|night, or height,bearing in degrees
 //   close=1 (three times nearer)   away=1.0 (times the distance)   eye=x,y,z   look=x,y,z   fov=50
 //   flip=1 (drawn upside down, as the game does into some targets, and turned back when saved: must look the same)
+//   amp=1 (height of the waves, which decides how high a deck can still pass for the sea)   solid=0 (as if hulls were not told apart from the sea)
 //   fps=60 (steps all the way; without it 60 for the first second, then 30)   full=1 (every step at full size, slower)   debug=1   gpu=1 (never while someone plays)
 using System.Diagnostics;
 using System.Globalization;
@@ -20,7 +22,7 @@ unsafe
     if (args.Contains("scene=pieces")) return PieceLab.Run(args);
     string Opt(string k, string d) => args.Skip(3).Select(a => a.Split('=', 2)).LastOrDefault(a => a.Length == 2 && a[0] == k)?[1] ?? d;
     float[] Numbers(string k, string d) => Opt(k, d).Split(',').Select(float.Parse).ToArray();
-    string[] known = ["scene", "times", "size", "quality", "seed", "one", "name", "blast", "cause", "wind", "damp", "sail", "sun", "close", "away", "eye", "look", "fov", "fps", "full", "debug", "gpu", "flip"];
+    string[] known = ["scene", "times", "size", "quality", "seed", "one", "name", "blast", "cause", "wind", "damp", "sail", "sun", "close", "away", "eye", "look", "fov", "fps", "full", "debug", "gpu", "flip", "until", "amp", "solid", "sea"];
     if (args.Skip(3).FirstOrDefault(a => !known.Contains(a.Split('=')[0])) is { } odd) { Console.WriteLine($"Unknown option {odd}. Options: {string.Join(' ', known)}"); return 1; }
     string output = args[2], name = Opt("scene", "big"), title = Opt("name", name); Directory.CreateDirectory(output); var wh = Opt("size", "640x400").Split('x').Select(int.Parse).ToArray(); int W = wh[0], H = wh[1];
     var times = Numbers("times", "0.03,0.1,0.3,1,3,6"); bool gpu = Opt("gpu", "0") == "1", full = Opt("full", "0") == "1", flip = Opt("flip", "0") == "1"; float fps = float.Parse(Opt("fps", "0")); uint seed = uint.Parse(Opt("seed", "1"));
@@ -39,7 +41,7 @@ unsafe
     // Pictures that nobody looks at are a quarter of the size each way. What moves is the same, and it saves most of the time.
     var large = (g.Texture(W, H, Format.Rgba8, target: true), g.Texture(W, H, Format.R32F, depth: true)); var small = full ? large : (g.Texture(W / 4, H / 4, Format.Rgba8, target: true), g.Texture(W / 4, H / 4, Format.R32F, depth: true));
     var skyVs = g.VertexShader(Code("SkyVertex")); var skyPs = g.PixelShader(Code("SkyPixel")); var blockVs = g.VertexShader(Code("BlockVertex")); var blockPs = g.PixelShader(Code("BlockPixel")); var solid = g.Blend(0, 0); var write = g.DepthState(true, true, 7); var both = g.Raster(1);
-    var blocks = new F4[scene.Ship?.Count ?? 1]; var list = g.Structured(blocks.Length, 16);
+    var burns = scene.Burning.ToArray(); var blocks = new F4[scene.Ship?.Count ?? 1]; var list = g.Structured(blocks.Length, 16);
 
     int columns = Math.Min(3, times.Length), rows = (times.Length + columns - 1) / columns, shot = 0, dropped = 0, frames = 0; var strip = new byte[W * columns * H * rows * 4]; float time = 0; var watch = Stopwatch.StartNew(); var said = new List<string>(); var counts = new List<(int clouds, int lamps, int fronts, int marks)>();
     stage.Step(0, new V3(eye.X, eye.Y, eye.Z));
@@ -48,6 +50,8 @@ unsafe
         float dt = 1f / (fps > 0 ? fps : time < 1f ? 60f : 30f); dt = MathF.Max(MathF.Min(dt, times[shot] - time), 0.001f);
         foreach (var s in scene.Shots) Play(s);
         if (scene.Ship is { } ship) { ship.Pose.At += ship.Speed * dt; foreach (var s in scene.Shots) if (s.Id != 0) stage.Follow(s.Id, ship.Pose, ship.Speed); }
+        var blow = Numbers("wind", "3,1"); stage.Wind = new V3(blow[0], 0, blow[1]); if (scene.Ship is { } burning && scene.Burning.Count > 0) { if (frames % 10 == 0) stage.Burns(1, burns, time < float.Parse(Opt("until", "1000")) ? burns.Length : 0, burning.Pose, burning.Speed, 0f); else stage.Carry(1, burning.Pose, burning.Speed, 0f); }
+        for (int i = 0; i < scene.Smokes.Count; i++) { var (on, at, gas, smoke) = scene.Smokes[i](time + dt); if (!on) continue; if (scene.Ship is { } home && name == "funnel") { at += home.Pose.At; gas += home.Speed * 0.3f; } smoke.Floor = scene.Sea ? 0f : -1e6f; stage.Puff(100 + i, at, gas, smoke); }
         stage.Step(dt, new V3(eye.X, eye.Y, eye.Z)); time += dt; bool take = time >= times[shot] - 1e-4f, sharp = full || time >= times[shot] - 3.5f * dt; // a few before it as well, for whatever looks back at the last picture
         stage.Fill(picture); blasts.Clock.Enabled = sharp; Frame(sharp ? large : small, dt); if (!take) { g.Flush(); continue; }
         var px = g.ReadBack(large.Item1, 4); if (flip) { var row = px.Chunk(W * 4).Reverse().ToArray(); for (int y = 0; y < H; y++) row[y].CopyTo(px, y * W * 4); } Label(px, W, times[shot]); int cx = shot % columns * W, cy = shot / columns * H; for (int y = 0; y < H; y++) Buffer.BlockCopy(px, y * W * 4, strip, ((cy + y) * W * columns + cx) * 4, W * 4);
@@ -87,8 +91,9 @@ unsafe
         if (light == "night") { d.Light(new(0.012f, 0.014f, 0.022f, 0), new(0.022f, 0.026f, 0.036f, 0)); d.Fog = new(0.012f, 0.015f, 0.022f, -0.00037f); }
         else if (light == "low") { d.Light(new(0.42f, 0.25f, 0.12f, 0), new(0.40f, 0.40f, 0.46f, 0)); d.Fog = new(0.62f, 0.45f, 0.36f, -0.00037f); }
         else { d.Light(new(0.302f, 0.283f, 0.248f, 0), new(0.725f, 0.725f, 0.725f, 0)); d.Fog = new(0.736f, 0.669f, 0.672f, -0.00037f); }
-        var wind = Numbers("wind", "3,1"); d.Wind = new(wind[0], 0, wind[1], float.Parse(Opt("damp", "0.7"))); d.Sea = new(0, 0, scene.Sea ? 1 : 0, scene.Sea && eye.Y < 0f ? 1 : 0); d.Screen = new(w, h, 1f / w, 1f / h);
+        var wind = Numbers("wind", "3,1"); d.Wind = new(wind[0], 0, wind[1], float.Parse(Opt("damp", "0.7"))); d.Sea = new(float.Parse(Opt("sea", "0")), float.Parse(Opt("amp", "0")), scene.Sea ? 1 : 0, scene.Sea && eye.Y < 0f ? 1 : 0); d.Screen = new(w, h, 1f / w, 1f / h);
         g.Default(); g.Targets(to.colour, to.depth); g.ClearDepth(to.depth, 0); g.Upload(frameCb, d); g.Constant(0, frameCb); g.Upload(lampCb, picture.Lamps, picture.LampCount); g.Constant(2, lampCb);
+        if (Opt("solid", "1") == "1" && scene.Ship is { } alone) { int many = alone.Blocks(blocks); fixed (F4* p = blocks) g.Update(list, p, blocks.Length * 16); g.VsRead(0, list); g.Pipeline(blockVs, blockPs, solid, write, both); g.Draw(36, many); blasts.KeepSolid(GpuDevice.TargetOf(to.colour, to.depth)); g.Targets(to.colour, to.depth); g.ClearDepth(to.depth, 0); g.VsRead(0, null); }
         g.Pipeline(skyVs, skyPs, solid, write, both); g.Draw(3); if (scene.Ship is { } ship) { int count = ship.Blocks(blocks); fixed (F4* p = blocks) g.Update(list, p, blocks.Length * 16); g.VsRead(0, list); g.Pipeline(blockVs, blockPs, solid, write, both); g.Draw(36, count); }
         blasts.Render(picture, GpuDevice.TargetOf(to.colour, to.depth)); g.Unbind();
     }

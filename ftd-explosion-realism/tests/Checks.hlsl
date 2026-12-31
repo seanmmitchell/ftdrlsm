@@ -3,9 +3,10 @@
 RWStructuredBuffer<Parcel> AllParcels : register(u0);
 RWStructuredBuffer<Spark> AllSparks : register(u1);
 RWStructuredBuffer<float4> Told : register(u2);
+StructuredBuffer<Puff> AllPuffs : register(t10);
 [numthreads(1, 1, 1)] void Touch(uint3 id : SV_DispatchThreadID)
 {
-    AllParcels[0].age = AllSparks[0].age; Told[0] = Eye + Clouds[id.x].Origin + Lamps[id.x].At + Fronts[id.x].At + Marks[id.x].At + Emitters[id.x].At + Which.x;
+    AllParcels[0].age = AllSparks[0].age; Told[0] = Eye + Clouds[id.x].Origin + Lamps[id.x].At + Fronts[id.x].At + Marks[id.x].At + Emitters[id.x].At + Hearths[id.x].At + Flames[id.x].At + AllPuffs[id.x].A + Which.x;
 }
 
 RWTexture3D<float4> Solid : register(u3);

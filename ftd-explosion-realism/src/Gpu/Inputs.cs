@@ -128,6 +128,48 @@ namespace FtdExplosionRealism.Gpu
         public uint Cloud, Stamp, Seed; public Shape Shape;
     }
 
+    /// <summary>cbuffer Hearths, b7. Part of a fire that lasts, up to 12 m across. The first is the furthest from the eye.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Hearth
+    {
+        /// <summary>The middle of its feet, which moves with the craft. Noise hangs on it. w: height of the sea there, below which nothing burns.</summary>
+        public F4 At;
+        /// <summary>Its box in the world. w: number of its first flame, and how many it has.</summary>
+        public F4 Low, High;
+        /// <summary>First cell in the fuel volume. w: steps per ray.</summary>
+        public F4 Place;
+        /// <summary>Unit vector in which it rises, bent by wind and speed. w: m/s at the foot.</summary>
+        public F4 Way;
+        /// <summary>Fade 0 to 1, seed 0 to 1, soot 0 to 1, repeats of the noise per metre.</summary>
+        public F4 Look;
+    }
+
+    /// <summary>cbuffer Flames, b8. One flame of a hearth.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Flame
+    {
+        /// <summary>Its foot. w: height in metres.</summary>
+        public F4 At;
+        /// <summary>Radius, strength 0 to 1, metres by which its tip is drawn aside in x and z.</summary>
+        public F4 Body;
+    }
+
+    /// <summary>StructuredBuffer Puffs, t10. A tube of smoke between two knots of a plume, A the older one. Filled by Stage, put in order by BlastGpu.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Puff
+    {
+        /// <summary>w: radius.</summary>
+        public F4 A, B;
+        /// <summary>Unit vectors along the plume at both ends, across which it is cut from its neighbours. w: light swallowed per metre.</summary>
+        public F4 CutA, CutB;
+        /// <summary>Where the noise hangs: metres that the source has gone against its own smoke, from a random start. w: age in seconds.</summary>
+        public F4 RootA, RootB;
+        /// <summary>Repeats of the noise per metre, glow at the opening, steps per ray, how fast the glow fades, per second.</summary>
+        public F4 Look;
+        /// <summary>w: seconds that it lasts.</summary>
+        public F4 Tint;
+    }
+
     /// <summary>Everything the render thread needs for one picture. Filled on the main thread, by Stage and the game side.</summary>
     public sealed class Picture
     {
@@ -137,6 +179,10 @@ namespace FtdExplosionRealism.Gpu
         public readonly Front[] Fronts = new Front[Limits.MostFronts];
         public readonly Mark[] Marks = new Mark[Limits.MostMarks];
         public readonly Emitter[] Emitters = new Emitter[Limits.MostEmitters];
+        public readonly Hearth[] Hearths = new Hearth[Limits.MostHearths];
+        public readonly Flame[] Flames = new Flame[Limits.MostHearths * Limits.MostFlames];
+        public readonly Puff[] Puffs = new Puff[Limits.MostKnots];
+        public int HearthCount, FlameCount, PuffCount;
         public int CloudCount, LampCount, FrontCount, MarkCount, EmitterCount, ParcelBirths, SparkBirths;
 
         /// <summary>Bytes of struct Parcel and struct Spark in Common.hlsli.</summary>

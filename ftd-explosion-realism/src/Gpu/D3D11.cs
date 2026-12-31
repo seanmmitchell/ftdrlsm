@@ -188,10 +188,13 @@ namespace FtdExplosionRealism.Gpu
             t.Srv = View(7, t.P, v, "CreateShaderResourceView");
         }
 
+        /// <summary>For tests: new memory is filled with this byte instead of whatever was there, so that reading it before writing shows every time. 0: off.</summary>
+        public byte Litter;
+
         private void* MakeTexture(TextureDesc d, void** init)
         {
-            void* r = null;
-            Check(((delegate* unmanaged[Stdcall]<void*, TextureDesc*, void**, void**, int>)Vt(device)[5])(device, &d, init, &r), $"CreateTexture2D {d.Width}x{d.Height} {d.Format}");
+            void* r = null; byte[]? junk = null; if (Litter != 0 && init == null && d.Mips == 1 && d.Layers == 1) { junk = new byte[d.Width * 16 * d.Height]; for (int i = 0; i < junk.Length; i++) junk[i] = Litter; }
+            fixed (byte* first = junk) { void** rows = stackalloc void*[2]; rows[0] = first; rows[1] = (void*)(d.Width * 16); if (first != null) init = rows; Check(((delegate* unmanaged[Stdcall]<void*, TextureDesc*, void**, void**, int>)Vt(device)[5])(device, &d, init, &r), $"CreateTexture2D {d.Width}x{d.Height} {d.Format}"); }
             return r;
         }
 
@@ -232,8 +235,8 @@ namespace FtdExplosionRealism.Gpu
 
         private void* MakeBuffer(BufferDesc d, void* data)
         {
-            void* r = null; void** init = stackalloc void*[2]; init[0] = data; init[1] = null;
-            Check(((delegate* unmanaged[Stdcall]<void*, BufferDesc*, void**, void**, int>)Vt(device)[3])(device, &d, data == null ? null : init, &r), $"CreateBuffer {d.Bytes}");
+            void* r = null; void** init = stackalloc void*[2]; init[0] = data; init[1] = null; byte[]? junk = null; if (Litter != 0 && data == null) { junk = new byte[d.Bytes]; for (int i = 0; i < junk.Length; i++) junk[i] = Litter; }
+            fixed (byte* first = junk) { if (first != null) init[0] = data = first; Check(((delegate* unmanaged[Stdcall]<void*, BufferDesc*, void**, void**, int>)Vt(device)[3])(device, &d, data == null ? null : init, &r), $"CreateBuffer {d.Bytes}"); }
             return r;
         }
 
@@ -349,6 +352,12 @@ namespace FtdExplosionRealism.Gpu
 
         public void Update(Resource to, void* data, int rowBytes) =>
             ((delegate* unmanaged[Stdcall]<void*, void*, uint, void*, void*, uint, uint, void>)Vt(context)[48])(context, to.P, 0, null, data, (uint)rowBytes, 0);
+
+        /// <summary>Only the first bytes of a buffer. The rest keeps what it held.</summary>
+        public void UpdateFront(Resource to, void* data, int bytes)
+        {
+            var box = stackalloc uint[6] { 0, 0, 0, (uint)bytes, 1, 1 }; ((delegate* unmanaged[Stdcall]<void*, void*, uint, void*, void*, uint, uint, void>)Vt(context)[48])(context, to.P, 0, box, data, 0, 0);
+        }
 
         public void Mips(Resource t) => ((delegate* unmanaged[Stdcall]<void*, void*, void>)Vt(context)[54])(context, t.Srv);
 

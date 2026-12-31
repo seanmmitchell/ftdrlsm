@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using BrilliantSkies.Boot.Instructions;
+using BrilliantSkies.Core.Collections;
 using BrilliantSkies.Core.Constants;
 using BrilliantSkies.Core.Types;
 using BrilliantSkies.Core.UniverseRepresentation;
@@ -142,7 +143,17 @@ namespace ExplosionRealismProbe
         }
 
         // The ship lies still, but may roll, heave and sink.
-        private void FixedUpdate() { var b = ship?.MyRigidbody; if (filming && b != null) { b.linearVelocity = new Vector3(0f, b.linearVelocity.y, 0f); b.angularVelocity = new Vector3(b.angularVelocity.x, 0f, b.angularVelocity.z); } }
+        private void FixedUpdate() { if (throttle > 0f) ship.ControlsRestricted.MakeRequest(BrilliantSkies.Common.Controls.ConstructModules.ControlType.ThrustForward, throttle); var b = ship?.MyRigidbody; if (filming && b != null) { b.linearVelocity = new Vector3(0f, b.linearVelocity.y, 0f); b.angularVelocity = new Vector3(b.angularVelocity.x, 0f, b.angularVelocity.z); } if (awash > 0f && b != null) { b.linearVelocity = b.angularVelocity = Vector3.zero; b.rotation = Quaternion.identity; var at = b.position; at.y += ToFrame(new Vector3d(0, 0.2, 0)).y - ship.myTransform.TransformPoint(new Vector3(0f, awash, 0f)).y; b.position = at; } }
+        private float awash;
+
+        // A deck as low as the waves, as on every sinking ship, and a blast in the sea beside it. The foam belongs on the water, not on the deck.
+        private IEnumerator Awash()
+        {
+            var a = ship.AllBasicsRestricted; var low = a.GetMin(); var high = a.GetMax(); var tops = new List<Vector3i>();
+            for (int z = low.z * 3 / 5; z <= high.z * 3 / 5; z++) { int y = high.y; while (y > low.y && a.GetAliveBlockViaLocalPosition(2, y, z) == null) y--; if (y > 0) tops.Add(new Vector3i(2, y, z)); }
+            if (tops.Count == 0) { Say("no deck to put under water"); yield break; } var deck = tops.OrderBy(t => t.y).ElementAt(tops.Count / 4); awash = deck.y + 0.5f; Say($"deck at {deck.x} {deck.y} {deck.z} goes down to the sea");
+            AtShip((Vector3)deck + new Vector3(30f, 15f, -16f), deck); yield return Pause(1.5f); yield return Film("awash-12", () => { var p = ship.myTransform.TransformPoint(new Vector3(deck.x + 9f, awash + 1f, deck.z)); Boom(12f, p); }); yield return Pause(2f); Shoot("awash-12-later"); Stats("awash"); awash = 0f;
+        }
 
         private static Vector3 ToFrame(Vector3d p) => PlanetList.MainFrame.UniversalPositionToFramePosition(p);
         private static Vector3d ToUniverse(Vector3 p) => PlanetList.MainFrame.FramePositionToUniversalPosition(p);
@@ -191,7 +202,7 @@ namespace ExplosionRealismProbe
         private void Stats(string name)
         {
             object h = Host, s = Stage, t = Pull(mod, "Blasts"); if (h != null) h.GetType().GetProperty("Timing", Any).SetValue(h, true);
-            Say($"{name}: {Pull(mod, "Status")} main={Pull(mod, "MainMs"):F3} render thread={Pull(mod, "RenderMs"):F3} gpu={Pull(mod, "GpuMs"):F3} ms | blasts {Pull(s, "Blasts")} clouds {Pull(s, "CloudsInUse")} lamps {Pull(s, "LampCount")} dropped {Pull(s, "Dropped")}, vents found so far {Pull(t, "VentsFound")}, seeped {Pull(t, "Seeped")} after {Pull(t, "LastSeep")}, the last after {Pull(t, "LastDelay")} | {Pieces()} | {Pull(h, "Timings")}");
+            Say($"{name}: {Pull(mod, "Status")} main={Pull(mod, "MainMs"):F3} render thread={Pull(mod, "RenderMs"):F3} gpu={Pull(mod, "GpuMs"):F3} ms | blasts {Pull(s, "Blasts")} clouds {Pull(s, "CloudsInUse")} lamps {Pull(s, "LampCount")} dropped {Pull(s, "Dropped")}, vents found so far {Pull(t, "VentsFound")}, seeped {Pull(t, "Seeped")} after {Pull(t, "LastSeep")}, the last after {Pull(t, "LastDelay")} | smoke from {Pull(Pull(mod, "Smoke"), "Count")} places, {Pull(Pull(mod, "Smoke"), "Vents")} vents, plumes {Pull(s, "PlumesKnown")} knots {Pull(s, "KnotsUsed")} | {Pieces()} | {Pull(h, "Timings")}");
         }
 
         private void SetPieces(bool on) { var s = Pull(mod, "Settings"); s?.GetType().GetField("Pieces", Any)?.SetValue(s, on); }
@@ -267,7 +278,7 @@ namespace ExplosionRealismProbe
         private IEnumerator Blasts(bool quick)
         {
             void Air(float size) => AtSpot(new Vector3(size * 3.4f + 6f, 32f, -size * 1.5f), new Vector3(0f, 40f, 0f));
-            Air(8f); yield return Film("air-08", () => Boom(8f, Spot(40f)));
+            Air(8f); SetMod(true); yield return Pause(3f); Stats("quiet"); yield return Film("air-08", () => Boom(8f, Spot(40f)));
             if (!quick)
             {
                 yield return Film("air-08-stock", () => Boom(8f, Spot(40f)), false);
@@ -282,7 +293,7 @@ namespace ExplosionRealismProbe
                 NextSpot(); hour = 23f; yield return Pause(1f); Air(10f); yield return Film("night-10", () => Boom(10f, Spot(40f))); hour = 10.5f;
                 NextSpot(); AtSpot(new Vector3(260f, 60f, 0f), new Vector3(0f, 30f, 0f)); yield return Film("nuke", () => R_MuzzleFlashExplosion.NuclearExplosion.InstantiateACopy(Spot(15f), Quaternion.identity));
             }
-            var room = Room(); var side = (Vector3)room; AtShip(side + new Vector3(34f, 9f, -12f), side); yield return Film("hull-10", () => Hit(room, 10f));
+            var room = Room(); var side = (Vector3)room; AtShip(side + new Vector3(34f, 9f, -12f), side); yield return Film("hull-10", () => Hit(room, 10f)); yield return Awash();
             if (quick) yield break;
             // What the hole looks like to the next blast in the same place, and the same with the game's own picture.
             yield return Film("hull-10-again", () => Hit(room, 10f)); yield return Film("hull-10-stock", () => Hit(room, 10f), false);
@@ -467,6 +478,86 @@ namespace ExplosionRealismProbe
             SetPieces(true); yield return Pause(10f); Stats("10 s later"); yield return Pause(10f); Stats("20 s later"); // most must be gone
         }
 
+        // ---- smoke: motors of missiles, jets, engines ----
+
+        private static string Curve(ParticleSystem.MinMaxCurve c) => c.mode == ParticleSystemCurveMode.Constant ? c.constant.ToString("0.###") : c.mode == ParticleSystemCurveMode.TwoConstants ? $"{c.constantMin:0.###}..{c.constantMax:0.###}" : $"{c.mode} x{c.curveMultiplier:0.###} [{string.Join(" ", new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }.Select(t => c.Evaluate(t, 0.5f).ToString("0.##")))}]";
+        private static string Hue(ParticleSystem.MinMaxGradient g) { string One(Color c) => $"({c.r:0.##} {c.g:0.##} {c.b:0.##} {c.a:0.##})"; return g.mode == ParticleSystemGradientMode.Color ? One(g.color) : $"{g.mode} " + string.Join(" ", new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }.Select(t => One(g.Evaluate(t, 0.5f)))); }
+
+        private void Describe(string name, Transform top)
+        {
+            foreach (var s in top.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var m = s.main; var e = s.emission; var r = s.GetComponent<ParticleSystemRenderer>(); string path = s.name; for (var t = s.transform; t != top && t.parent != null; t = t.parent) path = t.parent.name + "/" + path;
+                Say($"{name}: {path} on={s.gameObject.activeInHierarchy} playing={s.isPlaying} count={s.particleCount}/{m.maxParticles} emits={e.enabled} rate={Curve(e.rateOverTime)} byWay={Curve(e.rateOverDistance)} size={Curve(m.startSize)} life={Curve(m.startLifetime)} speed={Curve(m.startSpeed)} gravity={Curve(m.gravityModifier)} colour={Hue(m.startColor)} space={m.simulationSpace} scaling={m.scalingMode} scale={s.transform.lossyScale.x:0.##}" +
+                    (s.sizeOverLifetime.enabled ? $" grows={Curve(s.sizeOverLifetime.size)}" : "") + (s.colorOverLifetime.enabled ? $" fades={Hue(s.colorOverLifetime.color)}" : "") + (s.inheritVelocity.enabled ? $" inherits={Curve(s.inheritVelocity.curve)}" : "") + (s.limitVelocityOverLifetime.enabled ? $" drag={Curve(s.limitVelocityOverLifetime.drag)} limit={Curve(s.limitVelocityOverLifetime.limit)}" : "") + (s.shape.enabled ? $" shape={s.shape.shapeType} r={s.shape.radius:0.##} angle={s.shape.angle:0.#}" : "") +
+                    (r != null ? $" drawn={r.enabled} {r.renderMode} {(r.sharedMaterial == null ? "nothing" : r.sharedMaterial.name + " " + r.sharedMaterial.shader.name)}" : "") + $" forward=({s.transform.forward.x:0.#} {s.transform.forward.y:0.#} {s.transform.forward.z:0.#})");
+            }
+            foreach (var t in top.GetComponentsInChildren<TrailRenderer>(true)) Say($"{name}: trail {t.transform.parent?.name}/{t.name} drawn={t.enabled} time={t.time:0.##} width={t.widthMultiplier:0.##}*{t.startWidth:0.##}..{t.endWidth:0.##} points={t.positionCount} colour={t.startColor} {(t.sharedMaterial == null ? "nothing" : t.sharedMaterial.name + " " + t.sharedMaterial.shader.name)}");
+        }
+
+        private static ObjectStorage<BrilliantSkies.Ftd.Missiles.Missile> Flying => global::Objects.Instance.Missiles; private float throttle;
+        // Every tube full, as the game's own refill in the designer does it.
+        private List<LaunchpadAbstract> Pads() => ship.iBlockTypeStorage.MissileLaunchPadStore.Blocks.Where(b => b.IsAlive).ToList();
+        private void Refill() { foreach (var p in Pads()) foreach (var t in p.MissileTubes) t.InstantReload(); }
+        private void Salvo()
+        {
+            Refill(); int all = 0, fired = 0; foreach (var w in ship.MainWeaponsRestricted.GetAllWeapons()) if (w is MissileControl && w.IsAlive) { all++; var f = new FiredMunitionReturn { ForceFire = true }; f.Setup(0, ship.GunnerReward); w.Fire(f); if (f.GetFiredAny()) fired++; }
+            Say($"salvo: {fired} of {all} missile controllers fired, {Flying.Objects.Count} missiles fly"); if (salvo.Count > 0) StartCoroutine(Ripple());
+        }
+
+        // A controller fires one tube and waits. These go off one after another, whatever it thinks.
+        private readonly List<LaunchpadAbstract> salvo = new List<LaunchpadAbstract>();
+        private IEnumerator Ripple()
+        {
+            int gone = 0; var why = new Dictionary<CantFireReason, int>();
+            foreach (var p in salvo.Take(14)) foreach (var t in p.MissileTubes.Take(1)) { var f = new ManualFiredMunitionReturn { ForceFire = true }; f.Setup(0, ship.GunnerReward); if (t.TryFiring(f, ship.GunnerReward)) gone++; else foreach (var r in f.GetAllErrorCodes(out _)) { why.TryGetValue(r, out int n); why[r] = n + 1; } float until = Time.time + 0.11f; while (Time.time < until) yield return null; }
+            Say($"ripple: {gone} of {Mathf.Min(14, salvo.Count)} tubes fired{string.Concat(why.Select(w => $", {w.Value} x {w.Key}"))}, {Flying.Objects.Count} missiles fly");
+        }
+
+        private IEnumerator Smoke()
+        {
+            foreach (var kind in new[] { typeof(BrilliantSkies.Effects.R_Effects), typeof(BrilliantSkies.Effects.Regulation.ReusableParticleSystems).Assembly.GetTypes().FirstOrDefault(t => t.Name == "R_Missiles"), typeof(MainConstruct).Assembly.GetTypes().FirstOrDefault(t => t.Name == "R_Missiles"), typeof(MainConstruct).Assembly.GetTypes().FirstOrDefault(t => t.Name == "R_Particles"), typeof(BrilliantSkies.Effects.R_Effects).Assembly.GetTypes().FirstOrDefault(t => t.Name == "R_Particles") }.Where(t => t != null).Distinct())
+                foreach (var f in kind.GetFields(Any).Where(f => f.IsStatic && new[] { "AdvancedMissileThruster", "AdvancedJetEffect", "AdvancedCustomJetEffect", "FuelEngineSmoke", "SteamVenting", "GenSmoke", "SteamSmoke" }.Contains(f.Name)))
+                {
+                    GameObject made = null; try { var how = f.FieldType.GetMethod("InstantiateACopy", Type.EmptyTypes); var o = how?.Invoke(f.GetValue(null), null); made = o as GameObject ?? (o as Component)?.gameObject; } catch (Exception e) { Say($"{f.Name}: {e.GetBaseException().Message}"); }
+                    if (made == null) { Say($"{f.Name}: could not be made ({f.FieldType.Name})"); continue; } Describe(f.Name, made.transform); Destroy(made);
+                }
+            var size = ship.AllBasicsRestricted.GetSizeOfUsedSpace(); float far = Mathf.Max(size.x, Mathf.Max(size.y, size.z)); throttle = 1f; AtShip(new Vector3(far * 0.75f + 6f, far * 0.12f, -far * 0.75f - 6f), new Vector3(0f, 0f, -far * 0.1f)); yield return Pause(4f);
+            Salvo(); yield return Pause(1.2f); int told = 0;
+            var list = (IEnumerable)Pull(BrilliantSkies.Effects.Regulation.ProcessorLoadingParticleSystemManager.Instance, "_particles"); var kinds = new Dictionary<string, int>();
+            foreach (var w in list) { var s = (ParticleSystem)w.GetType().GetMethod("GetSystem").Invoke(w, null); if (s == null) continue; string full = s.name; for (var t = s.transform.parent; t != null; t = t.parent) full = t.name + "/" + full; string key = s.name + " of " + s.transform.root.name; kinds.TryGetValue(key, out int n); kinds[key] = n + 1; if (n == 0 && told++ < 40) Describe("live " + full, s.transform); }
+            foreach (var k in kinds) Say($"live: {k.Value} x {k.Key}"); foreach (var m in Flying.Objects.Take(1)) Describe("a missile", m.transform);
+            yield return Pause(2f);
+            SetMod(true); yield return Pause(6f); Shoot("engines-ours"); Stats("engines"); SetMod(false); yield return Pause(4f); Shoot("engines-stock"); // the same view
+            var pads = Pads(); var first = pads.Count == 0 ? Vector3.zero : (Vector3)pads[0].LocalPosition; var near = pads.Where(p => ((Vector3)p.LocalPosition - first).magnitude < 25f).ToList(); // the launchers around the first one, seen from close by
+            salvo.AddRange(near); if (near.Count > 0) { var c = Vector3.zero; foreach (var p in near) c += (Vector3)p.LocalPosition / near.Count; Say($"{pads.Count} launchers, {near.Count} around {c}"); AtShip(c + new Vector3(38f, 24f, -30f), c + new Vector3(0f, 10f, 4f)); }
+            else AtShip(new Vector3(far * 2f + 20f, far * 0.5f + 6f, -far * 1.2f - 10f), new Vector3(0f, far * 0.5f + 6f, far * 0.3f));
+            yield return Film("smoke-stock", Salvo, false); SetMod(true); yield return Pause(8f); yield return Film("smoke-ours", Salvo); Stats("smoke"); yield return Pause(4f); yield return SmokeChecks();
+            FullSize();
+            for (int i = 0; i < 6; i++)
+            {
+                bool on = i % 2 == 0; SetMod(on); yield return Pause(on ? 5f : 1f); Salvo(); yield return Pause(1.8f); if (on) Stats("start"); // by now motors burn and plumes hang
+                var times = timings = new List<float>(); float from = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - from < 3f) yield return null;
+                timings = null; Tell($"smoke of engines and a salvo, mod {(on ? "on " : "off")}", times); if (on) Stats("smoke of engines and a salvo");
+            }
+            SetMod(true); throttle = 0f; yield return Pause(6f); Stats("engines off");
+        }
+
+        // How many of the game's particle systems and ribbons are hidden now. Without the mod it must be none.
+        private static int Hidden() { int n = 0; foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>()) if ((r is ParticleSystemRenderer || r is TrailRenderer) && r.forceRenderingOff) n++; return n; }
+
+        // The game's smoke must come back whenever ours goes, and ours must stand still in a pause and stay in place when the origin moves.
+        private IEnumerator SmokeChecks()
+        {
+            Texture2D Take() { var p = new Texture2D(half.width, half.height, TextureFormat.RGB24, false); Grab(p, 0, 0); return p; }
+            var settings = Pull(mod, "Settings"); var smoke = settings.GetType().GetField("Smoke", Any); Say($"smoke on: {Hidden()} of the game's hidden");
+            frozen = true; for (int i = 0; i < 6; i++) yield return null; var a = Take(); yield return Pause(1f); var b = Take(); Say($"smoke paused: pictures 1 s apart differ {Difference(a, b)}"); Destroy(b);
+            shifts = 0; var frame = PlanetList.MainFrame; frame.MoveFrame(new UniversalTransform(frame.Coords.UniversalPosition + new Vector3d(700, 0, 900), frame.Coords.UniversalRotation)); yield return null; yield return null; yield return null;
+            b = Take(); Say($"smoke, origin moved ({shifts} shifts): pictures before and after differ {Difference(a, b)}"); Save(a, "smoke-shift-0"); Save(b, "smoke-shift-1"); frozen = false; Time.timeScale = 1f; yield return Pause(1.5f); Shoot("smoke-shift-2-later"); Stats("smoke after the shift");
+            smoke.SetValue(settings, false); yield return null; yield return null; Say($"smoke switched off in the settings: {Hidden()} hidden"); yield return Pause(1.5f); Shoot("smoke-switch-off"); smoke.SetValue(settings, true); yield return Pause(1f); Say($"and on again: {Hidden()} hidden"); Stats("smoke on again");
+            SetMod(false); yield return null; yield return null; Say($"mod off: {Hidden()} hidden"); SetMod(true); yield return Pause(1.5f); Say($"mod on: {Hidden()} hidden"); Stats("mod on again");
+        }
+
         private bool Built() { try { return ship.AllBasicsRestricted.GetSizeOfUsedSpace().z > 0f; } catch (NullReferenceException) { return false; } }
 
         private IEnumerator Run()
@@ -504,7 +595,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 

@@ -1,11 +1,15 @@
 // What blasts do to the surface of whichever sea is on the picture: light on it, a pale patch under the pressure wave, rings, foam.
 #include "Effects.hlsli"
 
+Texture2D<float> SolidDepth : register(t9); // hulls and land without any sea. Zero where there is nothing solid
+
 //! ps_5_0 SeaPixel
 float4 SeaPixel(float4 clip : SV_Position) : SV_Target
 {
     float z = SceneDepth.Load(int3(clip.xy, 0)); if (z <= 0) discard; float3 p = ScenePoint(clip.xy, z), side = ddx(p), down = ddy(p), v = Eye.xyz - p; float dist = length(v); v /= dist;
     float high = abs(p.y - Sea.x), most = 0.5 + Sea.y * 1.3; if (high > most * 1.5 || v.y <= 0) discard;
+    float solid = SolidDepth.Load(int3(clip.xy, 0)); if (solid >= z) discard; // a deck near sea level is flat too, but it is not the sea
+    float wet = solid <= 0 ? 1 : saturate((p.y - ScenePoint(clip.xy, solid).y - 0.1) / 0.7); // a thin sheet over a sinking deck or a beach carries no thick foam
     float3 n = cross(side, down); n = dot(n, n) > 1e-14 ? normalize(n) : float3(0, 1, 0); if (dot(n, v) < 0) n = -n; float is = saturate((most * 1.5 - high) / (most * 0.5)) * saturate((n.y - 0.55) * 5); if (is <= 0) discard; // a wall of a hull is not the sea
     bool any1 = false; uint i, k; // most of the sea is out of reach of everything, and ends here
     [loop] for (i = 0; i < (uint)Count.z; i++) any1 = any1 || distance(p.xz, Marks[i].At.xz) < max(Marks[i].Shock.y > 0.001 ? Marks[i].Shock.x + 1 : 0, max(Marks[i].Ring.y > 0.004 ? Marks[i].Ring.x + Marks[i].Shock.w + Marks[i].At.w : 0, Marks[i].Ring.z * 2));
@@ -37,8 +41,17 @@ float4 SeaPixel(float4 clip : SV_Position) : SV_Target
             foam = max(foam, m.Ring.w * in1); milk = max(milk, saturate(m.Ring.w * 1.3) * (1 - smoothstep(edge * 0.6, edge * 1.5, far)));
         }
     }
-    // Foam that thins turns into islands, then lace, then nothing.
-    float grain = rough * 0.35 + small * 0.4 + lace * 0.25, white = foam <= 0 ? 0 : saturate(foam * 6) * smoothstep(0.86 - foam * 0.74, 1.16 - foam * 0.55, grain);
+    // Foam is a net: water shows through round holes, and the holes grow until only threads are left. Only where it is fresh and thick does it close.
+    float white = 0, grain = rough * 0.6 + small * 0.4;
+    if (foam > 0.004)
+    {
+        float2 bend2 = float2(rough - 0.6, small - 0.6) * 1.6; float wide1 = Noise.SampleLevel(Wrap, float3(g * 0.17 + bend2 * 0.10, 0.45 + Eye.w * 0.006), 0), wide2 = Noise.SampleLevel(Wrap, float3(g.yx * 0.43 + bend2 * 0.12, 0.7 - Eye.w * 0.01), 0), wide3 = Noise.SampleLevel(Wrap, float3(g * 1.07 + bend2 * 0.15, 0.2 + Eye.w * 0.015), 0);
+        float fine1 = saturate(1.5 - foot * 1.0), fine2 = saturate(1.4 - foot * 2.8), hole = saturate(1 - foam * 0.9);
+        float net1 = 1 - smoothstep(0.50 - 0.12 * hole, 0.74 - 0.14 * hole, wide1), net2 = 1 - smoothstep(0.48 - 0.12 * hole, 0.72 - 0.14 * hole, wide2), net3 = 1 - smoothstep(0.44 - 0.08 * hole, 0.76 - 0.10 * hole, wide3);
+        float net = saturate(net1 * 0.75 + lerp(0.35, net2, fine1) * 0.55 + lerp(0.35, net3, fine2) * 0.35 - 0.12), cover2 = saturate(foam * 5) * smoothstep(0.80 - foam * 0.62, 1.10 - foam * 0.55, grain), thick = saturate(foam * 1.5 - 0.55) * smoothstep(0.55, 0.85, grain);
+        white = cover2 * lerp(net * (0.55 + 0.45 * foam), 0.80 + 0.20 * net, thick);
+    }
+    foam *= wet; milk *= wet; white *= wet;
     n = normalize(n - float3(slope.x, 0, slope.y)); float2 q = clip.xy; if (abs(lift) > 0.002) { q = clamp(PixelOf(p - float3(slope.x, 0, slope.y) * 1.2 - float3(0, lift, 0)).xy, 0.5, Screen.xy - 0.5); }
     float3 was = Decode(Scene.SampleLevel(Smooth, q * Screen.zw, 0).rgb), day = SunLight.rgb * (0.35 + 0.65 * saturate(dot(n, Sun.xyz))) + Ambient.rgb;
 

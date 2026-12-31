@@ -17,6 +17,8 @@ namespace FtdExplosionRealism.Game
         public bool Lights = true;
         /// <summary>Blocks that die go to pieces that fly, fall and burn. Off: the game's own single piece.</summary>
         public bool Pieces = true;
+        /// <summary>Smoke of missiles, jets, engines and steam vents hangs in the air as solid plumes. Off: the game's own flat pictures.</summary>
+        public bool Smoke = true;
         /// <summary>Ctrl + key: on and off. Ctrl + Shift + key: quality. Shift + key: figures. The game uses every F key but F8.</summary>
         public KeyCode Key = KeyCode.Home;
 
