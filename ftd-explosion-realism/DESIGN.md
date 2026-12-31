@@ -194,7 +194,7 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 
 - **`tests`** run the real GPU code on the processor (WARP). Layout twins, atlas places, ceilings, finite numbers in linear light, nothing left at the end, picture untouched when nothing lives, a new size or format of the picture, eight pictures in turn, nothing left when the start fails half way, origin shift, no allocation, vents of known hulls.
 - **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, and smoke `funnel`, `generator`, `jet`, `salvo`. Options for quality, sun, distance and `flip=1`, the upside-down matrix of the game.
-- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it. `-Fire` does the same with a burning ship, and sets off a blast in its hull.
+- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it. `-Fire` does the same with a burning ship, and sets off a blast in its hull. `-Sunny` films blasts under a clear sky, one of them in high waves.
 
 ### Measured and not
 
@@ -241,6 +241,10 @@ ftd-water-realism's lessons hold here too. New ones:
 - **Lamps shine through walls.** The pooled lights throw no shadow, so a blast that is shut in gets a short reach until a vent opens.
 - **Kicked dust needs a picture.** It is born where the wave passes on screen, so waves of frames without a picture leave none.
 - **Glow follows the creases, not the lumps.** With the noise the same way round all the time, a cooling fire breaks into equal bright discs.
+- **A slope from one triangle is no slope of the sea.** Neighbouring pixels give the slope of a single triangle of its mesh. Light and foam that follow it break up along the triangles as soon as there are waves. It is taken over about 3 m now, and what is sea is told by the depth of all that is solid, not by how level it lies.
+- **A shifted look at the picture must land on the same thing.** The ring wave shows the sea a little further on. Behind a crest that was the sky, and at the edge of the picture it was the last row over and over, which looks like stripes. It is now taken only from sea near by, and the edge mirrors.
+- **White must stay below white.** The game adds contrast to the finished picture, which the lab does not. Spray that is bright but still has shape in the lab is a flat white patch in the game, worst under a clear sky and beside a fire. So white water takes less of the sun and the sky than it should, and the light of a fire on it has a ceiling. Judge it in the game with `Probe.ps1 -Sunny`: the other scenes are filmed under clouds, where the sun has a fifth of its strength.
+- **The weather of a scene has to be fixed.** The game goes back to the weather of the area every frame unless the player's options fix one.
 - **A light must end with its fire.** Lamps that died after a third of a second left the ship black beside a burning hole.
 - **Pictures take turns.** The game uses eight, so what is read from a `Picture` before it is filled is eight pictures old, and nothing the first time. Lab and tests used one and never saw it.
 - **Rebuild by hash.** Copied files carry old times, and shaders were skipped. The compiler compares contents now.

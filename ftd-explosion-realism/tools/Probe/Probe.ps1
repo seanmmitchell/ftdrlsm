@@ -13,6 +13,7 @@ asked to quit, because a normal exit would write the throwaway profile to the St
 param(
     [Parameter(Mandatory)] [string] $Out,
     [string] $Blueprint = 'Neter\DWG\Plunderer.blueprint',
+    [switch] $Sunny, # blasts under a clear sky, where white water is brightest
     [switch] $Quick, # one blast in the air, one on the water, one inside the ship
     [switch] $Timing, # instead of pictures: pairs of render times under steady fire, mod on and off
     [switch] $Checks, # instead of pictures of blasts: on and off, every quality, origin shift, pause, camera in smoke, many blasts
@@ -35,8 +36,8 @@ if (!$GamePath) { $GamePath = Read-LocalPath '.game-path' }
 if (!$GamePath) { throw 'Pass -GamePath, or put it in .game-path.' }
 if (!$Dotnet) { $Dotnet = Read-LocalPath '.dotnet-path' }
 if (!$Dotnet) { $Dotnet = 'dotnet' }
-$mode = @(if ($Fire) { 'fire' }; if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }) -join ''
-if ($mode -notin '', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke', 'fire') { throw 'Pick one of -Quick, -Timing, -Checks, -Pieces, -CookOff, -Smoke and -Fire.' }
+$mode = @(if ($Sunny) { 'sunny' }; if ($Fire) { 'fire' }; if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }) -join ''
+if ($mode -notin '', 'sunny', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke', 'fire') { throw 'Pick one of -Sunny, -Quick, -Timing, -Checks, -Pieces, -CookOff, -Smoke and -Fire.' }
 
 # Everything that could harm the player's own game is refused before anything is written.
 if (Get-Process -Name From_The_Depths -ErrorAction SilentlyContinue) { throw 'From the Depths is already running.' }

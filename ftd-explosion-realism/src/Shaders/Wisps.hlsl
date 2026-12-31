@@ -128,7 +128,7 @@ WispV WispVertex(uint v : SV_VertexID)
     thick *= size / wide * saturate((1 - age) * 1.6) * saturate((1 - age) * 1.6) * (link ? 1 : share) * cloud.Look.z * saturate((dist - 1) / 12); if (thick < 0.004 && !link) return o;
     o.clip = mul(ViewProj, float4(world + right * c.x * wide * reach + (link ? 0 : up * c.y * wide), 1)); o.c = float4(c, link ? (link + (c.y > 0)) * (p.heat < 0 ? 0.21 : 0.37) : 0, link ? 1 : 0); o.look = float4(thick, dist, (p.seed & 1023) / 1024.0, link && p.heat < 0 ? 6.5 : 1.7);
     o.sun = float3(dot(Sun.xyz, right), dot(Sun.xyz, up), dot(Sun.xyz, -view2)); float bright = 1 + 0.9 * pow(saturate(dot(view2, Sun.xyz) * 0.5 + 0.5), 6);
-    o.lit = body * SunLight.rgb * (p.heat < 0 ? 1.7 : 2.2) * bright * p.light.x; o.shade = body * (Ambient.rgb * p.light.y + Lamplight(world) * 0.5) + Glow(1000 + 1200 * saturate(p.heat)) * smoothstep(0.15, 0.7, p.heat) * 2; return o;
+    float3 fire = Lamplight(world) * 0.5; fire /= 1 + 1.3 * white * fire.r; o.lit = body * SunLight.rgb * (p.heat < 0 ? 1.7 : 2.2) * lerp(1, 0.68, white) * bright * p.light.x; o.shade = body * (Ambient.rgb * p.light.y * lerp(1, 0.86, white) + fire) + Glow(1000 + 1200 * saturate(p.heat)) * smoothstep(0.15, 0.7, p.heat) * 2; return o;
 }
 
 struct WispO { float4 colour : SV_Target0, far : SV_Target1; };

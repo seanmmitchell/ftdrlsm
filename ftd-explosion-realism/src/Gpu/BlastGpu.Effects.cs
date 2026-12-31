@@ -58,7 +58,7 @@ namespace FtdExplosionRealism.Gpu
         {
             bool sea = p.Frame.Sea.Z > 0.5f && p.Frame.Sea.W < 0.5f && p.MarkCount + p.LampCount > 0, waves = p.FrontCount > 0; if (!sea && !waves) return false;
             g.Targets(t, false); g.PsRead(2, noise); g.PsRead(5, sceneDepth);
-            if (sea) { g.PsRead(4, scene); g.PsRead(9, solidFresh ? solidDepth : null); solidFresh = false; g.Pipeline(fullVs, seaPs, solid, always, anySide); g.Draw(3); Clock.Mark("sea"); }
+            if (sea) { g.Upload(passCb, new F4(BitConverter.Int32BitsToSingle(solidFresh ? 1 : 0), 0f, 0f, 0f)); g.PsRead(4, scene); g.PsRead(9, solidFresh ? solidDepth : null); solidFresh = false; g.Pipeline(fullVs, seaPs, solid, always, anySide); g.Draw(3); Clock.Mark("sea"); }
             if (waves) { if (sea) { g.PsRead(4, null); g.CopyColour(scene!, t); } g.PsRead(4, scene); g.Pipeline(fullVs, wavePs, solid, always, anySide); g.Draw(3); Clock.Mark("waves"); }
             g.PsRead(4, null); return true;
         }

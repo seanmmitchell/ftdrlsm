@@ -72,5 +72,26 @@ static class FireTests
             }
             float sea = Foam(false), solid = Foam(true); Note($"difference {sea:0} on the sea, {solid:0} where the same place is solid"); Check(sea > 20f, "no foam on the sea"); Check(solid < sea * 0.35f, "foam on what is solid");
         });
+
+        Test("foam: stays whole on waves as steep as a storm makes them", () =>
+        {
+            float Foam(float waves, bool known)
+            {
+                using var r = new Rig(g, Quality.Medium, 320, 200) { Eye = new(14, 20, -8), Look = new(0, 0, 0), Waves = waves }; r.Stage.Begin(Rig.Blast(0, 0.5f, 0, 6)); for (int k = 0; k < 150; k++) r.Pass(1f / 30f); r.Stage.Fill(r.Picture); r.Describe(); if (known) { r.G.ClearDepth(r.Depth, 0f); r.Blasts.KeepSolid(GpuDevice.TargetOf(r.Colour, r.Depth)); }
+                r.Background(); r.Picture.Frame.March.W = 0; r.Blasts.Render(r.Picture, GpuDevice.TargetOf(r.Colour, r.Depth)); r.G.Unbind(); var p = r.Pixels(); var e = r.Empty(); float sum = 0; for (int i = 0; i < p.Length; i += 4) sum += MathF.Abs(p[i] - e[i]); return sum;
+            }
+            float flat = Foam(0f, true), storm = Foam(3f, true), blind = Foam(3f, false); Note($"foam {flat:0} on a flat sea, {storm:0} on waves, {blind:0} on waves when it is not known what is solid"); Check(flat > 20f, "no foam"); Check(storm > flat * 0.75f, "holes in the foam where a triangle is steep");
+        });
+
+        Test("sea: the ring wave never puts the sky onto a crest", () =>
+        {
+            using var r = new Rig(g, Quality.Medium, 320, 200) { Eye = new(26, 1.5f, -12), Look = new(0, 1.5f, 0), Waves = 3f }; r.Stage.Begin(Rig.Blast(0, 0.5f, 0, 12)); int most = 0, moved = 0;
+            for (int k = 1; k <= 90; k++)
+            {
+                r.Pass(1f / 30f); if (k % 15 != 0) continue; r.Stage.Fill(r.Picture); r.Describe(); r.G.ClearDepth(r.Depth, 0f); r.Blasts.KeepSolid(GpuDevice.TargetOf(r.Colour, r.Depth)); r.Background(); r.Picture.Frame.March.W = 0; r.Blasts.Render(r.Picture, GpuDevice.TargetOf(r.Colour, r.Depth)); r.G.Unbind();
+                var p = r.Pixels(); var e = r.Empty(); int wrong = 0; bool Sky(float[] c, int i) => c[i + 2] > 0.45f && c[i + 2] - c[i] > 0.18f; for (int i = 0; i < p.Length; i += 4) { if (!Sky(e, i) && Sky(p, i)) wrong++; if (MathF.Abs(p[i] - e[i]) > 0.02f) moved++; } most = Math.Max(most, wrong);
+            }
+            Note($"{most} pixels of sky on the water, {moved} pixels of the sea changed"); Check(moved > 500, "no ring wave"); Check(most <= 3, "sky on the water");
+        });
     }
 }

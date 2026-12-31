@@ -8,7 +8,7 @@ using FtdExplosionRealism.Gpu;
 sealed unsafe class Rig : IDisposable
 {
     public readonly GpuDevice G; public readonly Limits Limits; public readonly Stage Stage; public readonly BlastGpu Blasts; public Picture Picture = new();
-    public Resource Colour, Depth; public Vector3 Eye = new(40, 12, -15), Look = new(0, 8, 0); public float Time, Seconds = 1f / 60f, Wall; public bool Flip, Linear = true;
+    public Resource Colour, Depth; public Vector3 Eye = new(40, 12, -15), Look = new(0, 8, 0); public float Time, Seconds = 1f / 60f, Wall, Waves; public bool Flip, Linear = true;
     private readonly Resource frame; private readonly ComObject full, ground, solid, write, both;
 
     public Rig(GpuDevice g, Quality q, int w = 160, int h = 100, bool linear = true)
@@ -30,7 +30,7 @@ sealed unsafe class Rig : IDisposable
         float w = Colour.Width, h = Colour.Height, n = 0.2f, far = 15000f, k = n / (far - n), sy = 2.1f, sx = sy * h / w; Vector3 f = Vector3.Normalize(Look - Eye), r = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, f)), u = Vector3.Cross(f, r); if (Flip) sy = -sy;
         var m = new Matrix4x4(r.X * sx, u.X * sy, -f.X * k, f.X, r.Y * sx, u.Y * sy, -f.Y * k, f.Y, r.Z * sx, u.Z * sy, -f.Z * k, f.Z, -Vector3.Dot(r, Eye) * sx, -Vector3.Dot(u, Eye) * sy, Vector3.Dot(f, Eye) * k + n * far / (far - n), -Vector3.Dot(f, Eye)); Matrix4x4.Invert(m, out var inverse);
         ref var d = ref Picture.Frame; d.ViewProj = *(F44*)&m; d.InvViewProj = *(F44*)&inverse; d.Eye = new(Eye.X, Eye.Y, Eye.Z, Time); d.Sun = new(0.5f, 0.6f, -0.62f, Linear ? 0f : 1f); d.Light(new(0.302f, 0.283f, 0.248f, 0), new(0.725f, 0.725f, 0.725f, 0));
-        d.Fog = new(0.7f, 0.67f, 0.67f, -0.00037f); d.Wind = new(3, 0, 1, 0.7f); d.Sea = new(0, 0, 1, Eye.Y < 0 ? 1 : 0); d.Screen = new(w, h, 1f / w, 1f / h);
+        d.Fog = new(0.7f, 0.67f, 0.67f, -0.00037f); d.Wind = new(3, 0, 1, 0.7f); d.Sea = new(0, Waves, 1, Eye.Y < 0 ? 1 : 0); d.Screen = new(w, h, 1f / w, 1f / h);
     }
 
     /// <summary>What the game would have drawn: sky and sea, or one wall right across the view.</summary>

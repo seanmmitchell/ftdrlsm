@@ -275,6 +275,15 @@ namespace ExplosionRealismProbe
         private void AtShip(Vector3 from, Vector3 at) { onShip = true; eye = from; look = at; }
         private void NextSpot() => spot = spot + new Vector3d(0, 0, 260); // clear air, away from the last smoke
 
+        private IEnumerator Sunny()
+        {
+            var wish = BrilliantSkies.PlayerProfiles.ProfileManager.Instance.GetModule<BrilliantSkies.PlayerProfiles.MEnvironmentOptions>(); wish.IsWeatherFixed = true; wish.FixedWeather = 0.01f; Weather(0.01f); // the game goes back to the weather of the area unless the player fixes one, and this player is a throwaway
+            SetMod(true); AtSpot(new Vector3(48f, 9f, -14f), new Vector3(0f, 9f, 0f)); yield return Pause(5f); Boom(2f, Spot(120f)); yield return Pause(1.5f); /* our mod reads the sun only while something goes on */ object a = Pull(mod, "around"); string Of(string name) { object v = Pull(a, name); return $"{Pull(v, "X"):F3} {Pull(v, "Y"):F3} {Pull(v, "Z"):F3}"; } Say($"sun {Of("sunLight")} from {Of("toSun")}, sky {Of("ambient")}, fog {RenderSettings.fogColor} {RenderSettings.fogDensity}");
+            yield return Film("sunny-sea", () => Boom(12f, Spot(1f))); float calm = waves; waves = 3f; NextSpot(); AtSpot(new Vector3(24f, 11f, -10f), new Vector3(0f, 4f, 0f)); yield return Pause(3f); yield return Film("sunny-storm", () => Boom(12f, Spot(1f))); waves = calm;
+            NextSpot(); AtSpot(new Vector3(26f, 9f, -10f), new Vector3(0f, 8f, 0f)); yield return Film("sunny-wet", () => Boom(12f, Spot(-5f)));
+            NextSpot(); AtSpot(new Vector3(33f, 32f, -12f), new Vector3(0f, 40f, 0f)); yield return Film("sunny-air", () => Boom(8f, Spot(40f)));
+        }
+
         private IEnumerator Blasts(bool quick)
         {
             void Air(float size) => AtSpot(new Vector3(size * 3.4f + 6f, 32f, -size * 1.5f), new Vector3(0f, 40f, 0f));
@@ -622,7 +631,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else if (mode == "sunny") yield return Sunny(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 
