@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>ExplosionRealismProbe</AssemblyName>
+    <RootNamespace>ExplosionRealismProbe</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>none</DebugType>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GameManagedDir)/mscorlib.dll;$(GameManagedDir)/netstandard.dll;$(GameManagedDir)/System.dll;$(GameManagedDir)/System.Core.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/Common.dll;$(GameManagedDir)/Core.dll;$(GameManagedDir)/DataManagement.dll;$(GameManagedDir)/Effects.dll;$(GameManagedDir)/Environments.dll;$(GameManagedDir)/Ftd.dll;$(GameManagedDir)/GridCasts.dll;$(GameManagedDir)/Modding.dll;$(GameManagedDir)/NetInfrastructure.dll;$(GameManagedDir)/PlayerProfiles.dll;$(GameManagedDir)/Shared.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/UnityEngine.CoreModule.dll;$(GameManagedDir)/UnityEngine.PhysicsModule.dll;$(GameManagedDir)/UnityEngine.AudioModule.dll;$(GameManagedDir)/UnityEngine.ImageConversionModule.dll;$(GameManagedDir)/UnityEngine.ParticleSystemModule.dll" Private="false" />
+  </ItemGroup>
+</Project>
