@@ -55,7 +55,7 @@ Nothing blocks a push mechanically: this rule holds because contributors keep it
 
 - Fill in the [template](.github/pull_request_template.md). A PR with no description is not
   ready for review.
-- **Agent docs**, **PR evidence** and **No DO NOT MERGE label** run on every PR and must pass
+- **Agent docs**, **PR evidence** and **No DO NOT MERGE label** run on PRs and must pass
   before a merge. Review threads must be resolved.
 - Label the PR: `bug`, `feature` or `docs`, and `feature-visual`, `feature-auditory` or
   `feature-settings` where one fits.
@@ -82,8 +82,10 @@ judged by the review.
 The **PR evidence** check ([agent-checks.yml](.github/workflows/agent-checks.yml)) fails a PR
 that adds or changes image or video files outside the allowlist in
 [.github/pr-evidence.json](.github/pr-evidence.json), or touches the `uiPaths` listed there (the
-shaders, the overlay and the settings tab) without 1 to 5 attached previews. If those paths
-changed but nothing looks different, tick **No rendered UI change** in the PR template and say why.
+shaders, and the explosion mod's pieces, overlay and settings tab) without 1 to 5 attached
+previews. If those paths changed but nothing looks different, tick **No rendered UI change** in the
+PR template and say why. The list is a minimum: other code can change the picture too, such as the
+water mod's overlay in `WaterDirector.cs`, and then the PR shows it all the same.
 
 ## Keeping docs current
 

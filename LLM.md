@@ -23,19 +23,19 @@ reviewed and merged. [README.md](README.md) is the player's tour.
   that specific merge. Passing checks, a clean review and silence are not approval.
 - Do not push before a CLEAN review-loop round with at least one reviewer, and never force-push.
   If the user directs an earlier push, the PR says which rounds were unfinished.
-- Do not change how the game plays. Damage, the physics of craft, AI, sound, network messages
-  and the shape of the waves stay the game's own. These mods change what is drawn.
+- Do not change how the game plays. Damage, the physics of craft, AI, network messages, the shape
+  of the waves and the sounds the game makes stay its own. These mods add to what is drawn.
 - Do not make one mod need, look for or share code with another. Each must work alone, beside
   the others, and when another is switched on or off during play.
-- Do not leave the player without a picture. After any error a mod removes its own drawing and
-  gives the game's back.
+- Do not leave the player without a picture. After an error a mod removes what it can no longer
+  draw, and the game's own picture comes back in its place.
 - Do not run `Build.ps1 -Install` unless the user asked for an install: it replaces the mod they
   play with. An install touches only its own folder under `Mods`.
 - Do not start the game yourself except through a mod's `tools/Probe`, and only when the user
   agreed to a game run. The probe uses a throwaway player folder; on the real one the game prunes
   old autosaves. Never close a game that is already open.
-- Do not commit game files, saves, blueprints, player names, tokens or local paths.
-  `.game-path` and `.dotnet-path` stay ignored.
+- Do not commit game files, saves, blueprints, player names, tokens or paths that
+  name a person. `.game-path` and `.dotnet-path` stay ignored.
 - Do not commit screenshots or recordings as PR evidence. Attach them to the PR
   ([CONTRIBUTING.md](CONTRIBUTING.md#screenshots-and-recordings)).
 - Do not report a skipped or unavailable check as passing, or a picture from the lab as proof of
@@ -77,12 +77,20 @@ them. Run the ones for each mod you changed and put the results in the PR. `-Dot
 node .agents/scripts/check-agent-docs.mjs    # after changing agent docs or review files
 ```
 
-- Read the skip count of the water tests: without a graphics device all GPU tests are skipped
-  and the run still succeeds.
+- Read the counts of the water tests, not only the exit code: without a graphics device every GPU
+  test is left out, which counts as one skip, and the run still succeeds.
 - The processor hides faults that the card shows, such as memory that is not empty at the start.
   A GPU fix is confirmed only by a run on the card.
-- Ask before using the card while the user is playing. `cpu` as an argument of the water tests
-  and `cpu=1` for the water lab leave it alone.
+- Ask before using the card while the user is playing. The water tests leave it alone when they get
+  `cpu` after both folders, and the water lab when it gets `cpu=1`. That takes many minutes instead
+  of seconds, so pick tests with `only=` or `part=`:
+
+  ```powershell
+  .\ftd-water-realism\Build.ps1 -SkipTests
+  dotnet build ftd-water-realism\tests\Tests.csproj -c Release
+  dotnet ftd-water-realism\tests\bin\Release\net10.0\Tests.dll <game>\From_The_Depths_Data\Managed ftd-water-realism\build\shaders cpu part=1/4
+  ```
+
 - How something looks is judged in the game: the game adds contrast to the finished picture and
   the lab does not. The parameters at the top of each `tools/Probe/Probe.ps1` list the scenes.
 - Before a release, try the mod in the game alone and beside the others.
