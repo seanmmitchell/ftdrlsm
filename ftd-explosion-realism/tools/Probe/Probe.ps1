@@ -17,6 +17,7 @@ param(
     [switch] $Timing, # instead of pictures: pairs of render times under steady fire, mod on and off
     [switch] $Checks, # instead of pictures of blasts: on and off, every quality, origin shift, pause, camera in smoke, many blasts
     [switch] $Pieces, # instead of pictures of blasts: blocks that are blown out, shot and burned, with and without our pieces. Needs about -Seconds 420
+    [switch] $CookOff, # instead of pictures of blasts: only the ammunition nearest to the skin
     [switch] $Water, # load ftd-water-realism as well, from its own build folder
     [switch] $Multithreaded, # render on a separate thread, as the game does with a window
     [int] $Seconds = 200,
@@ -32,15 +33,17 @@ if (!$GamePath) { $GamePath = Read-LocalPath '.game-path' }
 if (!$GamePath) { throw 'Pass -GamePath, or put it in .game-path.' }
 if (!$Dotnet) { $Dotnet = Read-LocalPath '.dotnet-path' }
 if (!$Dotnet) { $Dotnet = 'dotnet' }
-$mode = @(if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }) -join ''
-if ($mode -notin '', 'quick', 'timing', 'checks', 'pieces') { throw 'Pick one of -Quick, -Timing, -Checks and -Pieces.' }
+$mode = @(if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }) -join ''
+if ($mode -notin '', 'quick', 'timing', 'checks', 'pieces', 'cook-off') { throw 'Pick one of -Quick, -Timing, -Checks, -Pieces and -CookOff.' }
 
 # Everything that could harm the player's own game is refused before anything is written.
 if (Get-Process -Name From_The_Depths -ErrorAction SilentlyContinue) { throw 'From the Depths is already running.' }
-# Another game beside this one falsifies every time, and this one would slow that game down. nvidia-smi comes with the driver; on other cards nothing is checked.
+# Another game beside this one falsifies every time, and this one would slow that game down. The driver counts use against the
+# present clock, so a video on an idle card reads 40 %. What counts is the share of the whole card. nvidia-smi comes with the
+# driver; on other cards nothing is checked.
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-    $busy = (1..5 | ForEach-Object { [int](nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | Select-Object -First 1); Start-Sleep -Milliseconds 400 } | Measure-Object -Average).Average
-    "graphics card before the start: $([int]$busy) % in use"; if ($busy -gt 20) { throw 'Something else is using the graphics card, so no run now.' }
+    $busy = (1..6 | ForEach-Object { $v = (nvidia-smi --query-gpu=utilization.gpu,clocks.gr,clocks.max.gr --format=csv,noheader,nounits | Select-Object -First 1) -split ','; [double]$v[0] * $v[1] / $v[2]; Start-Sleep -Milliseconds 400 } | Measure-Object -Average).Average
+    "graphics card before the start: $([math]::Round($busy, 1)) % of it in use"; if ($busy -gt 12) { throw 'Something else is using the graphics card, so no run now.' }
 }
 $redirect = Join-Path $GamePath 'SaveLocation.txt'
 $usual = Join-Path $env:USERPROFILE 'AppData\LocalLow\Brilliant Skies'; $watched = @($usual)

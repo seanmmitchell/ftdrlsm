@@ -19,10 +19,11 @@ static class VentTests
         Test("vents: a sealed room has none", () => { var f = Find(Hull(), middle, 8); Check(f.Contact == Contact.Inside && f.Count == 0, Say(f)); });
         Test("seams: up through the deck first, then the near side, never the keel, nothing from deep inside", () =>
         {
-            var into = new Vent[5]; int n = VentFinder.Seams(Hull(), new V3(4, 2, 0), 10, into); Check(n >= 2, $"{n} seams");
+            var into = new Vent[VentFinder.MostSeams]; int n = VentFinder.Seams(Hull(), new V3(4, 2, 0), 10, into); Check(n >= 2, $"{n} seams");
             Check(V3.Dot(into[0].Normal, V3.Up) > 0.99f && MathF.Abs(into[0].At.Y - 5.6f) < 0.01f && MathF.Abs(into[0].At.X - 4f) < 0.01f, $"first at {into[0].At.X} {into[0].At.Y} {into[0].At.Z}"); Check(into[1].Normal.X > 0.99f && MathF.Abs(into[1].At.X - 6.6f) < 0.01f, $"second at {into[1].At.X} {into[1].At.Y} {into[1].At.Z}");
             for (int i = 0; i < n; i++) Check(into[i].Normal.Y > -0.5f && into[i].Area > 0f && into[i].Fresh == 0f && into[i].Distance > 0f, $"seam {i} is wrong");
-            n = VentFinder.Seams(new Grid().Room(-40, 40, -40, 40, -40, 40), default, 12, into); Check(n == 0, $"{n} seams 40 m away"); n = VentFinder.Seams(new Grid().Box(-3, 3, -3, 3, -3, 3), default, 12, into); Check(n == 5, $"{n} seams in a solid block");
+            n = VentFinder.Seams(new Grid().Room(-40, 40, -40, 40, -40, 40), default, 12, into); Check(n == 0, $"{n} seams 40 m away"); n = VentFinder.Seams(new Grid().Box(-3, 3, -3, 3, -3, 3), default, 12, into); Check(n == VentFinder.MostSeams, $"{n} seams in a solid block");
+            n = VentFinder.Seams(new Grid().Room(-10, 10, -9, 25, -60, 60), new V3(2, -7, 0), 15, into); bool slanted = false; for (int i = 0; i < n; i++) slanted |= into[i].Normal.X > 0.6f && into[i].Normal.Y > 0.6f && MathF.Abs(into[i].At.X - 10.6f) < 0.01f && MathF.Abs(into[i].At.Y - 1.6f) < 0.01f; Check(slanted, "from a magazine low in the ship nothing leads to the side above the water");
             var thick = Hull().Box(-6, 6, 6, 13, -20, 20); n = VentFinder.Seams(thick, new V3(4, 2, 0), 10, into); Check(n > 0 && into[0].Normal.X > 0.99f, "armour on the deck is no way out when the side is thin");
         });
         Test("vents: a hole in the side has its exact area, place and direction", () => { var f = Find(Hull().Box(6, 6, 1, 3, -1, 1, Cells.Air), middle, 8); One(f, new V3(6.3f, 2, 0), new V3(1, 0, 0), 9); Check(f.Vents[0].Distance is > 3f and < 10f, $"the way out is {f.Vents[0].Distance} m"); Check(f.Vents[0].Fresh < 0.5f, "an old hole counts as torn open by this blast"); });

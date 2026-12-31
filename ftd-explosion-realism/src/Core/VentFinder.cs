@@ -69,20 +69,25 @@ namespace FtdExplosionRealism.Core
             return best < float.MaxValue;
         }
 
+        // Straight up, to four sides, and halfway between: a magazine below the waterline finds the side of the ship above the water.
+        private static readonly int[] SX = { 0, 1, -1, 0, 0, 1, -1, 0, 0 }, SY = { 1, 0, 0, 0, 0, 1, 1, 1, 1 }, SZ = { 0, 0, 0, 1, -1, 0, 0, 1, -1 };
+        /// <summary>The most that Seams can find.</summary>
+        public const int MostSeams = 9;
+
         /// <summary>
-        /// Where a blast that nothing let out presses gas through the joints of the plating: straight out from it, up or to a side, where the
-        /// skin is near and thin. Best first, in the hull's axes, small and with nothing torn. 0 when the skin is too far away for that.
+        /// Where a blast that nothing let out presses gas through the joints of the plating: where the skin is near and thin, never through
+        /// the keel. Best first, in the hull's axes, small and with nothing torn. 0 when the skin is too far away for that.
         /// </summary>
         public static int Seams(IHull hull, V3 at, float size, Vent[] into)
         {
-            hull.Bounds(out int x0, out int y0, out int z0, out int x1, out int y1, out int z1); int count = 0, reach = (int)MathF.Min(size, 16f); Span<float> cost = stackalloc float[6];
-            for (int d = 0; d < 6 && count < into.Length; d++)
+            hull.Bounds(out int x0, out int y0, out int z0, out int x1, out int y1, out int z1); int count = 0; float reach = MathF.Min(size, 16f); Span<float> cost = stackalloc float[MostSeams]; var cell = new V3(Round(at.X), Round(at.Y), Round(at.Z));
+            for (int d = 0; d < MostSeams && count < into.Length; d++)
             {
-                if (d == 3) continue; int x = Round(at.X), y = Round(at.Y), z = Round(at.Z), skin = -1, plates = 0; // not through the keel
-                for (int k = 0; k < Far && x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; k++, x += DX[d], y += DY[d], z += DZ[d]) if (hull.Cell(x, y, z) == Cells.Whole) { skin = k; plates++; if (k > reach) break; }
-                if (skin < 0 || skin > reach) continue;
-                float worth = skin + 1.5f * plates - (d == 2 ? 2f : 0f); int p = count++; for (; p > 0 && cost[p - 1] > worth; p--) { cost[p] = cost[p - 1]; into[p] = into[p - 1]; }
-                var way = new V3(DX[d], DY[d], DZ[d]); cost[p] = worth; into[p] = new Vent { At = new V3(Round(at.X), Round(at.Y), Round(at.Z)) + way * (skin + 0.6f), Normal = way, Area = 1.2f, Distance = skin + 2f * plates };
+                int x = Round(at.X), y = Round(at.Y), z = Round(at.Z), skin = -1, plates = 0; var way = new V3(SX[d], SY[d], SZ[d]); float pace = way.Length;
+                for (int k = 0; k < Far && x >= x0 && x <= x1 && y >= y0 && y <= y1 && z >= z0 && z <= z1; k++, x += SX[d], y += SY[d], z += SZ[d]) if (hull.Cell(x, y, z) == Cells.Whole) { skin = k; plates++; if (k * pace > reach) break; }
+                if (skin < 0 || skin * pace > reach) continue;
+                float worth = skin * pace + 1.5f * plates - (d == 0 ? 2f : 0f); int p = count++; for (; p > 0 && cost[p - 1] > worth; p--) { cost[p] = cost[p - 1]; into[p] = into[p - 1]; }
+                cost[p] = worth; into[p] = new Vent { At = cell + way * (skin + 0.6f), Normal = way.Unit(V3.Up), Area = 1.2f, Distance = skin * pace + 2f * plates };
             }
             return count;
         }

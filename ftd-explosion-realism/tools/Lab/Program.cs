@@ -61,7 +61,7 @@ unsafe
     void Play(Shot s)
     {
         if (time < s.Time) return; var ship = scene.Ship; var hull = s.Blast.At - (ship?.Pose.At ?? default); if (!s.Shown) { s.Shown = true; s.Id = stage.Begin(s.Blast with { Carry = ship?.Speed ?? default }); if (s.Blast.Contact == Contact.Inside && ship != null) { s.Finder = new VentFinder(); s.Finder.Begin(ship, hull, s.Blast.Size); Vents(s, "before"); } return; }
-        if (name == "sealed" && !s.Broken && ship != null && time >= s.Time + 0.5f) { s.Broken = true; var seams = new Vent[5]; int n = Math.Min(VentFinder.Seams(ship, hull, s.Blast.Size, seams), 2); stage.Open(s.Id, seams, n, ship.Pose); said.Add($"{n} seams: " + string.Join(", ", seams.Take(n).Select(v => $"{v.At.X:0.0} {v.At.Y:0.0} {v.At.Z:0.0}"))); }
+        if (name == "sealed" && !s.Broken && ship != null && time >= s.Time + 0.5f) { s.Broken = true; var seams = new Vent[VentFinder.MostSeams]; int n = Math.Min(VentFinder.Seams(ship, hull, s.Blast.Size, seams), 2); stage.Open(s.Id, seams, n, ship.Pose); said.Add($"{n} seams: " + string.Join(", ", seams.Take(n).Select(v => $"{v.At.X:0.0} {v.At.Y:0.0} {v.At.Z:0.0}"))); }
         if (s.Grow > 0f && !s.Grown) { s.Grown = true; stage.Grow(s.Id, s.Grow, s.Blast.Cause); }
         if (ship == null || s.Hit <= 0f || s.Broken || time < s.Time + 0.05f) return;
         s.Broken = true; ship.Hit(s.Blast.At - ship.Speed * (time - s.Time), s.Hit, s.Blast.Seed, s.Finder == null ? null : s.Finder.Broke); if (s.Finder != null) { s.Finder.Again(); Vents(s, "after"); }

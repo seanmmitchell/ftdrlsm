@@ -19,7 +19,7 @@ namespace FtdExplosionRealism.Game
         private sealed class Track
         {
             public int Id, Mark, Told, Seen, SeenStep, Solves; public float Size, Asked, Born; public Vector3 At, Spot, Local, Normal, InMain, Swing; public Cause Cause; public Contact Contact; public Matter Matter;
-            public AllConstruct? Of; public MainConstruct? Main; public IAllBasicsRestricted? All; public bool Open, Done, Wide;
+            public AllConstruct? Of; public MainConstruct? Main; public IAllBasicsRestricted? All; public bool Open, Done, Wide, Pressed;
             public float Age => Time.time - Born;
             public void Leave() { Of = null; Main = null; All = null; Done = true; }
         }
@@ -27,16 +27,18 @@ namespace FtdExplosionRealism.Game
         /// <summary>The vents last found somewhere. In a burning magazine one blast follows another in the same room.</summary>
         private sealed class Answer { public AllConstruct? Of; public Vector3 Local; public float Time; public int Count; public readonly Vent[] Vents = new Vent[Limits.MostVents]; }
 
-        private const float JoinTime = 0.1f, JoinSpace = 0.5f, SmallestHull = 4f, WaitForDeaths = 0.4f, GiveUp = 0.5f, Patience = 1f, WideFrom = 8f, Edge = 4f, SeamsFrom = 8f; private const int Settle = 3, MostSolves = 3, Through = 8;
+        private const float JoinTime = 0.1f, JoinSpace = 0.5f, SmallestHull = 4f, WaitForDeaths = 0.4f, GiveUp = 0.5f, Patience = 1f, HoldsFor = 0.12f, WideFrom = 8f, Edge = 4f, SeamsFrom = 8f; private const int Settle = 3, MostSolves = 3, Through = 8;
         private readonly Track[] tracks = new Track[Limits.MostBlasts]; private readonly float[] sizes = new float[Director.MostRequests];
         private readonly VentFinder[] finders = { new VentFinder(), new VentFinder() }; private readonly HullGrid[] grids = { new HullGrid(), new HullGrid() }; private readonly Track?[] owner = new Track?[2]; private readonly bool[] wide = new bool[2];
-        private readonly Answer[] answers = { new Answer(), new Answer(), new Answer(), new Answer() }; private readonly Vent[] single = new Vent[1], seams = new Vent[5];
+        private readonly Answer[] answers = { new Answer(), new Answer(), new Answer(), new Answer() }; private readonly Vent[] single = new Vent[1], seams = new Vent[VentFinder.MostSeams];
         private readonly HullGrid grid = new HullGrid(); private readonly HullWatch hulls; private readonly Surroundings around; private int answerAt, step; private uint seed = 1;
 
         /// <summary>Openings found so far, and seconds from the last blast in a hull until its fresh breach was known. For the overlay and the probe.</summary>
         public int VentsFound { get; private set; } public float LastDelay { get; private set; }
         /// <summary>Blasts so far that found no way out and pressed through the joints of the plating.</summary>
         public int Seeped { get; private set; }
+        /// <summary>Seconds from the last blast that pressed through the plating to its first jet.</summary>
+        public float LastSeep { get; private set; }
 
         public BlastTracker(HullWatch hulls, Surroundings around) { this.hulls = hulls; this.around = around; for (int i = 0; i < tracks.Length; i++) tracks[i] = new Track(); }
 
@@ -61,7 +63,7 @@ namespace FtdExplosionRealism.Game
                 Surface(ref b, r.At);
                 int id = stage.Begin(b); if (id == 0) continue;
                 Publish(b); var t = Free(); if (t == null) continue;
-                t.Id = id; t.Size = b.Size; t.Asked = r.Size; t.Born = Time.time; t.At = t.Spot = r.At; t.Cause = b.Cause; t.Contact = b.Contact; t.Matter = b.Matter; t.Open = t.Wide = false; t.Solves = 0; t.Swing = default; t.Normal = default; t.Done = false;
+                t.Id = id; t.Size = b.Size; t.Asked = r.Size; t.Born = Time.time; t.At = t.Spot = r.At; t.Cause = b.Cause; t.Contact = b.Contact; t.Matter = b.Matter; t.Open = t.Wide = t.Pressed = false; t.Solves = 0; t.Swing = default; t.Normal = default; t.Done = false;
                 if (on == null || small) { t.Leave(); continue; }
                 t.Of = on.Of; t.Main = on.Main; t.All = on.All; t.Local = local; t.Normal = on.Of.myTransform.InverseTransformDirection(U(b.Normal)); t.InMain = InMain(t); t.Mark = t.Told = t.Seen = on.Before(r.Late > 0); t.SeenStep = step;
             }
@@ -190,6 +192,7 @@ namespace FtdExplosionRealism.Game
                 else if (age > WaitForDeaths || Waiting()) Release(t); // it may ask again
             }
             if (i < 0 && Wants(t) && age > 0.05f && Known(t) is { } a) { Open(t, stage, a.Vents, a.Count, pose); t.Solves++; t.Told = t.Seen; return; }
+            if (!t.Pressed && t.Solves > 0 && Shut(t) && age > HoldsFor && dead == t.Told && step - t.SeenStep >= Settle && (i < 0 || !finders[i].Busy)) { t.Pressed = true; Seep(t, stage, pose); } // the search found it sealed and nothing breaks any more. A hole that comes later takes over
             if (age < GiveUp || i >= 0 || age < Patience && Wants(t)) return;
             if (t.Contact == Contact.Inside && !t.Open) { if (t.Solves == 0) Burst(t, stage, pose, t.Local, t.Normal); else Seep(t, stage, pose); } // never got its turn, or is sealed
             t.Done = true;
@@ -251,8 +254,8 @@ namespace FtdExplosionRealism.Game
         {
             int all = 0, n = 0;
             if (t.Size >= SeamsFrom || t.Cause == Cause.Magazine || t.Cause == Cause.Fuel) { grid.Use(t.Of); all = VentFinder.Seams(grid, V(t.Local), t.Size, seams); grid.Use(null); }
-            for (int i = 0; i < all && n < 2; i++) if (around.OverSea(U(pose.Point(seams[i].At))) > 0.3f) seams[n++] = seams[i];
-            if (n > 0) { t.Open = true; Seeped++; } stage.Open(t.Id, seams, n, pose);
+            for (int i = 0; i < all && n < 2; i++) if ((n == 0 || (seams[i].At - seams[0].At).Length > 0.4f * t.Size) && around.OverSea(U(pose.Point(seams[i].At))) > 0.3f) seams[n++] = seams[i]; // two jets side by side would look like one
+            if (n > 0) { t.Open = true; Seeped++; LastSeep = t.Age; } stage.Open(t.Id, seams, n, pose);
         }
 
         private void Remember(Track t, VentFinder f)

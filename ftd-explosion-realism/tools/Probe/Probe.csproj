@@ -8,6 +8,8 @@
     <DebugType>none</DebugType>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <!-- The lock file shows that no package is used. Scanners guess NETStandard.Library from the target otherwise. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NoStdLib>true</NoStdLib>
   </PropertyGroup>
   <ItemGroup>

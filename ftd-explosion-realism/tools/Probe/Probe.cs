@@ -191,7 +191,7 @@ namespace ExplosionRealismProbe
         private void Stats(string name)
         {
             object h = Host, s = Stage, t = Pull(mod, "Blasts"); if (h != null) h.GetType().GetProperty("Timing", Any).SetValue(h, true);
-            Say($"{name}: {Pull(mod, "Status")} main={Pull(mod, "MainMs"):F3} render thread={Pull(mod, "RenderMs"):F3} gpu={Pull(mod, "GpuMs"):F3} ms | blasts {Pull(s, "Blasts")} clouds {Pull(s, "CloudsInUse")} lamps {Pull(s, "LampCount")} dropped {Pull(s, "Dropped")}, vents found so far {Pull(t, "VentsFound")}, seeped {Pull(t, "Seeped")}, the last after {Pull(t, "LastDelay")} | {Pieces()} | {Pull(h, "Timings")}");
+            Say($"{name}: {Pull(mod, "Status")} main={Pull(mod, "MainMs"):F3} render thread={Pull(mod, "RenderMs"):F3} gpu={Pull(mod, "GpuMs"):F3} ms | blasts {Pull(s, "Blasts")} clouds {Pull(s, "CloudsInUse")} lamps {Pull(s, "LampCount")} dropped {Pull(s, "Dropped")}, vents found so far {Pull(t, "VentsFound")}, seeped {Pull(t, "Seeped")} after {Pull(t, "LastSeep")}, the last after {Pull(t, "LastDelay")} | {Pieces()} | {Pull(h, "Timings")}");
         }
 
         private void SetPieces(bool on) { var s = Pull(mod, "Settings"); s?.GetType().GetField("Pieces", Any)?.SetValue(s, on); }
@@ -236,12 +236,20 @@ namespace ExplosionRealismProbe
             Say($"blast inside the ship at cell {room.x} {room.y} {room.z}, {(best < float.MaxValue ? "a closed room" : "no closed room found, so in the armour")}"); return room;
         }
 
-        /// <summary>The block that makes the largest explosion when it dies.</summary>
+        /// <summary>Metres from a cell to the last block of the ship in this direction. What is further up is the skin there.</summary>
+        private int Way(Vector3i at, int x, int y, int z)
+        {
+            var a = ship.AllBasicsRestricted; int last = 0; for (int i = 1; i < 200; i++) if (a.GetAliveBlockViaLocalPosition(at.x + x * i, at.y + y * i, at.z + z * i) != null) last = i; return last;
+        }
+        private int Deep(Vector3i at) => Mathf.Min(Way(at, 0, 1, 0), Mathf.Min(Way(at, 1, 0, 0), Way(at, -1, 0, 0)));
+
+        /// <summary>The block that makes the largest explosion when it dies, and of those the one nearest to the skin, but not in the open.</summary>
         private Block Magazine()
         {
             var alive = ship.AllBasicsRestricted.AliveAndDead.Blocks.Where(b => b != null && b.IsAlive && (int)b.item.ExtraSettings.ExplosionOnDeath > 0).ToList(); if (alive.Count == 0) return null;
             foreach (var g in alive.GroupBy(b => $"{b.GetType().Name} {b.item.ExtraSettings.ExplosionOnDeath}")) Say($"explodes when it dies: {g.Count()} {g.Key}");
-            return alive.OrderByDescending(b => (int)b.item.ExtraSettings.ExplosionOnDeath).ThenBy(b => (b.LocalPosition - new Vector3i(0, 0, 0)).ToVector3().sqrMagnitude).First();
+            var best = alive.Where(b => Deep(b.LocalPosition) > 1).OrderByDescending(b => (int)b.item.ExtraSettings.ExplosionOnDeath).ThenBy(b => Deep(b.LocalPosition)).FirstOrDefault() ?? alive.OrderByDescending(b => (int)b.item.ExtraSettings.ExplosionOnDeath).First();
+            var at = best.LocalPosition; Say($"the one that goes off: {best.GetType().Name} at {at.x} {at.y} {at.z}, metres to the last block up {Way(at, 0, 1, 0)}, right {Way(at, 1, 0, 0)}, left {Way(at, -1, 0, 0)}, ahead {Way(at, 0, 0, 1)}, back {Way(at, 0, 0, -1)}"); return best;
         }
 
         // ---- the programme ----
@@ -420,6 +428,14 @@ namespace ExplosionRealismProbe
             if (cell < 8) Next(); Save(strip, name); Say($"{name}: {Dead() - before} dead after {Time.time - began:F0} s");
         }
 
+        /// <summary>Ammunition that dies as in battle, not told to explode. With our pictures and with those of the game.</summary>
+        private IEnumerator CookOff()
+        {
+            var barrel = Magazine();
+            if (barrel == null) Say("nothing on this ship explodes when it dies, so no cook-off");
+            else { var p = (Vector3)barrel.LocalPosition; AtShip(p + new Vector3(26f, 13f, -12f), p); AtShip(p + new Vector3(34f, 20f, -16f), p + new Vector3(0f, 5f, 0f)); yield return Film("pieces-cook-off", () => Strike(barrel)); Stats("cook-off"); yield return Mend(); yield return Film("pieces-cook-off-stock", () => Strike(barrel), false); SetMod(true); yield return Mend(); } // killed as in battle, not told to explode
+        }
+
         private IEnumerator PieceScenes()
         {
             var room = Room(); var side = (Vector3)room; SetPieces(true); AtShip(side + new Vector3(17f, 5f, -7f), side); // close, on the side where it opens
@@ -429,9 +445,7 @@ namespace ExplosionRealismProbe
             if (plates.Count == 0) Say("no plate to shoot at");
             else { var p = (Vector3)plates[0].LocalPosition; AtShip(p + new Vector3(9f, 3f, -5f), p); yield return Film("pieces-shell", () => { foreach (var b in plates) Strike(b); }); yield return Mend(); }
 
-            var barrel = Magazine();
-            if (barrel == null) Say("nothing on this ship explodes when it dies, so no cook-off");
-            else { var p = (Vector3)barrel.LocalPosition; AtShip(p + new Vector3(26f, 13f, -12f), p); AtShip(p + new Vector3(34f, 20f, -16f), p + new Vector3(0f, 5f, 0f)); yield return Film("pieces-cook-off", () => Strike(barrel)); Stats("cook-off"); yield return Mend(); yield return Film("pieces-cook-off-stock", () => Strike(barrel), false); SetMod(true); yield return Mend(); } // killed as in battle, not told to explode
+            yield return CookOff();
 
             var fuel = Fuel();
             if (fuel == null) Say("neither wood nor alloy above the water, so no fire");
@@ -490,7 +504,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 

@@ -14,6 +14,8 @@
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <!-- Compile against the runtime the game ships, so no reference packages are downloaded. -->
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <!-- The lock file shows that no package is used. Scanners guess NETStandard.Library from the target otherwise. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <NoStdLib>true</NoStdLib>
   </PropertyGroup>
   <ItemGroup>

@@ -46,7 +46,7 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 
 ## Limits
 
-- **Work in progress.** It has run in hidden test copies of the game without errors. Not yet tried there: together with `ftd-water-realism`, the pause, and multiplayer. See "Measured and not" in DESIGN.md.
+- **Early version.** It was tested in hidden copies of the game on one PC, alone and together with `ftd-water-realism`. Not yet tried: multiplayer and other graphics cards. "Measured and not" in DESIGN.md has the times.
 - Needs Direct3D 11 and was built for game version 4.4.5.1. Without them, after an error, or while switched off, the game's own explosions are back.
 - On the map and in orthographic views the game shows its own explosions.
 - Far away the game shows its own explosions, and somewhat nearer than that the mod no longer looks into hulls. Both distances depend on quality.

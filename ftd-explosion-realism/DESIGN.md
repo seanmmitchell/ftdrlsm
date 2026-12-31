@@ -113,7 +113,7 @@ Targets at High, 1440p, RTX 4070 Ti SUPER: under 1 ms GPU in a typical fight, un
 
 ## Explosions of the game (4.4.5.1)
 
-- All go through `ExplosionVisualiser._instance`. We put a subclass there that is made at run time and calls us, then the object that was there before. Research ran this in the game's own Mono, not yet in the game.
+- All go through `ExplosionVisualiser._instance`. We put a subclass there that is made at run time and calls us, then the object that was there before. This works in the game (4.4.5.1).
 - The game shows at most 5 in 0.5 s. We see all of them, before that limit.
 - Requests come on the main thread, several per frame, often before the damage is known. Only take a note there.
 - Pictures of ammunition and fuel blocks ask for size 2 to 6 whatever burned. The true size is in `ExplosionRegulator.Forces` for one physics step (host only). `Stage.Grow` takes it. This is the magazine blast that players look forward to.
@@ -129,7 +129,7 @@ Targets at High, 1440p, RTX 4070 Ti SUPER: under 1 ms GPU in a typical fight, un
 - A cell is outside when 3 of its 6 axes are clear. Blocks that this blast broke count as whole here, or a cell between two fresh holes would be "outside" and both holes one. When up and one side are clear and a third axis is lost only to such blocks, it is outside too.
 - A ray that ends at its length limit counts as blocked, or a long hold looks like open air. But in the middle of a ship 64 m wide nearly every ray ends that way, and no breach there was ever found. So when the rays that got lost would decide it (clear and lost together make 3), they are followed to the edge of the craft, up to 200 m. Each only once. In a hold there are only two of them.
 - A hole over the edge of the deck becomes two vents, one up and one sideways, when each has at least 3 m² and a quarter of the larger, and their middles are over 2.2 m apart. A hole in a slope of steps stays one.
-- Nothing gave way after 0.5 s: a blast of 8 m or more, a magazine or fuel presses through the joints. `Seams` goes straight out from it, up and to four sides, and takes the two places above water where the skin is nearest and thinnest, no further away than the blast is large. They are vents of 1.2 m² with nothing torn, which makes long, thin, sooty jets. Without them an ammunition explosion of 15 m in an armoured hull showed nothing at all.
+- The search finds the hull sealed and nothing breaks any more, 0.12 s after the blast at the earliest and 0.5 s at the latest: a blast of 8 m or more, a magazine or fuel presses through the joints. `Seams` goes straight out from it, up, to four sides and halfway between, and takes the two places above water where the skin is nearest and thinnest, no further away than the blast is large. The ways halfway up are for magazines below the waterline, where every level way ends in the sea. They are vents of 1.2 m² with nothing torn, which makes long, thin, sooty jets. Without them an ammunition explosion of 15 m in an armoured hull showed nothing at all.
 - A blast in a closed room gets 0.6 ms a frame for its first 0.25 s, so that the fire comes out with the pieces, and blocks that die while the cells are still being read are part of the first answer.
 - Otherwise the budget is 0.15 ms a frame for all blasts together. None for blasts below 4 m or beyond `HullRange`. The flood stops after 800 cells.
 
@@ -174,27 +174,28 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 
 ### Measured and not
 
-In hidden copies of the game (4.4.5.1, one ship, RTX 4070 Ti SUPER, 2560x1440, High), started by `tools/Probe`.
+In hidden copies of the game (4.4.5.1, one ship of 8531 blocks, RTX 4070 Ti SUPER, Ryzen 9 7950X, 2560x1440, High), started by `tools/Probe`, with ftd-water-realism loaded unless it says alone.
 
-**Seen working:** the hook, all four qualities, on and off, a shift of the origin, the camera inside smoke, blasts in the air, on the sea and in the hull with fire through the breach, and pieces that are blown out with it.
+**Seen working:** the hook, all four qualities, on and off, the pause, a shift of the origin, the camera inside smoke, blasts in the air and on the sea, fire that leaves the breach 0.08 s after the blast together with the pieces, a magazine below the waterline that presses through the deck, plates that are shot off, and burned wood that chars and crumbles.
 
-**Times** of the one run that had the card to itself. It is older than the helper threads and the search that follows lost rays:
+**Times** by the mod's own clocks, in ms. The card was at most 2 % busy before each run. "With water" is the current build. "Alone" is the one before it, which differs only in when a sealed hull lets its jets out.
 
-| Scene | Graphics card, ms | Main thread, ms |
-| --- | --- | --- |
-| One blast of 12 m | 0.57 to 0.68 | under 0.06 |
-| A fight with 15 clouds | 1.28 to 1.50 | 0.1 |
-| Hits on a ship, 19 to 78 pieces | 0.83 to 1.12 | 0.45 to 0.70 |
+| Scene | Card, alone | Card, with water | Main thread |
+| --- | --- | --- | --- |
+| Nothing going on | 0 | 0 | 0.01 to 0.03 |
+| One blast of 12 m | 0.60 to 0.66 | 0.69 to 0.84 | 0.01 to 0.02 |
+| 5 blasts of 6 m a second, 15 clouds | 1.3 | 1.6 to 1.8 | 0.03 to 0.05 |
+| 5 blasts of 14 m a second, 11 to 14 clouds | 2.5 to 2.8 | 2.4 to 2.5 | 0.03 to 0.04 |
+| Hits on a ship, 23 to 50 pieces | 0.9 to 1.0 | 1.0 | 0.24 to 0.33 |
+| 90 blocks at once, about 200 pieces | 0.2 | 0.1 to 0.2 | 0.34 to 0.74 |
 
-So a fight with that many clouds misses the aim of 1 ms, and pieces miss the one of 0.2 ms. All later runs shared the card with another game, so their times do not count.
+A fight misses the aim of 1 ms on the card, and many pieces miss the one of 0.2 ms on the processor. In whole frames the mod added about 1 ms in a fight, with or without water, and up to 1.8 ms with hits on the ship. Two turns of the same scene differed by up to 4 ms, and by 7 ms with 90 blocks at once, so take these as rough.
 
 **Not known yet**
 
-- Beside ftd-water-realism in the running game. Both were compared by reading only.
-- What a blast in a closed hull looks like in the game when it presses through the joints. Only the lab has shown it.
-- Blocks that are shot, or that crumble after a fire, from close by. They ran, but the pictures did not show them.
-- The pause and multiplayer.
-- The tests on the graphics card since the last changes. On the processor all pass.
+- Multiplayer.
+- Other graphics cards, and a window instead of a hidden copy.
+- A blast far below the deck, further from the skin than it is large, shows nothing. The game's own shows nothing there either.
 
 ## Lessons
 
