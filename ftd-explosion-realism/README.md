@@ -5,6 +5,7 @@ An explosion mod for **From the Depths**. Large blasts blow out: fire, smoke and
 - **Blasts inside a hull come out of the hull.** The mod reads the blocks around the blast and finds the way out: the breach it just tore, an open hatch, a hole from an earlier hit. Fire and smoke shoot out there, in the direction of the opening, and stay with the ship as it moves and the turret as it turns. When nothing gives way, a large blast still forces thin jets of fire and smoke through the plating nearest to it. A small one, or one deep inside, stays hidden.
 - **Destroyed blocks go to pieces.** Near a blast they shatter into chunks that suit their material, fly out through the breach, bounce, splash and sink. Blocks that a fire kills char, sag and crumble, with embers and ash.
 - **What burns matters.** Shells are short and dark, flak is a puff in the air, and magazines and fuel tanks burst with the size the game really gave them instead of the small one it draws.
+- **A long fight stays readable.** A shell is shown smaller than the radius of its damage, and smaller still while many go off around it. A magazine, fuel or a nuclear blast is always shown in full, so it stands out.
 - **What is hit matters.** Metal, alloy, wood, stone, glass and earth throw different debris.
 - **Sea and land answer.** Blasts at the surface throw up a column of water, blasts below it a white dome and a plume, and both leave rings and foam. Blasts on land throw up earth or sand.
 - **Burning ships really burn.** Blocks that burn side by side make one fire, with tongues that lean in the wind, embers, light on the hull and heavy black smoke.
@@ -35,13 +36,16 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 
 ## Settings
 
-`ftd-explosion-realism.json` appears beside the DLL after the first run. Changes made by hand are read at the next start.
+In the game: **Options, tab Explosions**. Changes show at once and are saved when the options close. Only `Key` has to be changed in the file.
+
+The file is `ftd-explosion-realism.json`. It appears beside the DLL after the first run. Changes made there by hand are read at the next start.
 
 | Name | Meaning |
 | --- | --- |
 | `Enabled` | Mod on or off |
 | `Quality` | `Low`, `Medium`, `High` or `Ultra` |
 | `Amount` | Amount of blast smoke, debris and sparks, 0.25 to 2 |
+| `Intensity` | How large blasts are shown, 0.25 to 1.5. Below 1 they also give less light. Damage stays the same |
 | `Lights` | Fire lights hulls and land |
 | `Pieces` | Destroyed blocks shatter or crumble. Off: the game's own single loose block |
 | `Smoke` | Missiles, jets, engines, smoke generators and steam vents give off solid smoke. Off: the game's own |

@@ -69,6 +69,17 @@ Sprites (`Wisp`) are kept for what is too thin for a grid: fragment trails, dust
 
 **Size** is the game's damage radius in metres. Energy goes with size^(10/3).
 
+**Shown size** (`Stage.Scale.cs`). A fire that fills the whole damage radius suits a magazine, but not every shell of a barrage: in a filmed fight the ship was gone behind it, at 94 % health or better. So what is drawn is smaller, and the table below goes by what is drawn.
+
+- **Cause.** Shells and flak up to 3 m are shown as they are, and of what is above only 45 %: 6 m becomes 4.3, 10 m 6.1, 15 m 8.4. Magazines, fuel and nuclear blasts are shown in full. When the game does not tell the cause it counts as a shell, until `Grow` learns better.
+- **Crowd.** Each blast is remembered for about 2.5 s, by its size and by how near it is (half at 60 m). The more there is around a new shell, the smaller it is shown, down to 40 %, and the sooner its smoke goes. One alone loses nothing, about four of 10 m a second already reach the 40 %. Nothing goes below 1.6 m this way, or it would lose its cloud. Magazines, fuel and nuclear blasts are exempt.
+- **Light.** A small blast flashes less. All blasts together have as much light as one large one at its first moment (`ShareLight`), and `LightPool` has a ceiling of its own, because in a gamma picture weak lights add up to more than they should. Fires that last are left out of both, or a burning ship would flicker with every hit.
+- **Intensity**, the player's setting, multiplies all of it.
+
+**Settings** can change at any time (`SettingsTab`, a tab in the game's own options through its list `FtdOptionsMenuUi.ExtraScreens`, so nothing is patched). The Director hands `Amount` and `Intensity` on every frame and they count from the next blast. All memory is made for one quality, so a new quality starts the mod's graphics afresh. The file is written when the options close.
+
+`Live.Real` keeps the true size. Pieces are thrown by it, vents are looked for with it, and how deep a blast is counts against it.
+
 | Size | Treatment |
 | --- | --- |
 | below 1.5 m | sparks, on land a skirt of dust, on the sea a splash, no cloud |
@@ -191,9 +202,9 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 | Folder | What |
 | --- | --- |
 | `src/Core` | `Blast`, `Limits`, `Maths`, `VentFinder`, `Crew` (helper threads). `Pieces`, `PieceShapes`, `PieceTypes`, `PieceWriter`. No Unity types |
-| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `Swell` (the waves of the sea), `Stage.Fires` and `Stage.Plumes` with their halves of `BlastGpu`, `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
+| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `Swell` (the waves of the sea), `Stage.Scale` (how large a blast is shown), `Stage.Fires` and `Stage.Plumes` with their halves of `BlastGpu`, `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
 | `src/Shaders` | `Parcels`, `Clouds`, `Grid` for gas. `Wisps`, `List`, `Sparks`, `Waves`, `Sea`, `Glare`, `Effects` for the rest. `Fires`, `Plumes`. `Common` for all |
-| `src/Game` | `Plugin`, `Settings`, `Overlay`, `Api`. `ExplosionHook`, `NukeHook`, `BlastTracker` note blasts. `HullGrid`, `HullWatch`, `Surroundings` read the world. `DebrisTrails`, `LightPool`, `SmokeWatch` (who smokes), `FireWatch` (what burns). `PieceDirector`, `PieceWatch`, `PieceMesh` for broken blocks. `Director` runs it, `GpuHost` meets the render thread |
+| `src/Game` | `Plugin`, `Settings`, `SettingsTab`, `Overlay`, `Api`. `ExplosionHook`, `NukeHook`, `BlastTracker` note blasts. `HullGrid`, `HullWatch`, `Surroundings` read the world. `DebrisTrails`, `LightPool`, `SmokeWatch` (who smokes), `FireWatch` (what burns). `PieceDirector`, `PieceWatch`, `PieceMesh` for broken blocks. `Director` runs it, `GpuHost` meets the render thread |
 | `tests`, `tools` | See below |
 
 `bin`, `obj` and `build` are shared, so two people who work at once need a copy each.
@@ -201,8 +212,8 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 ## Tests
 
 - **`tests`** run the real GPU code on the processor (WARP). Layout twins, atlas places, ceilings, finite numbers in linear light, nothing left at the end, picture untouched when nothing lives, a new size or format of the picture, eight pictures in turn, nothing left when the start fails half way, origin shift, no allocation, vents of known hulls, a hundred blasts a second, pieces, plumes, fires that last, foam that stays off decks and whole on steep waves, spray and drops that meet high waves. `Build.ps1 -OnCard` runs them on the graphics card as well.
-- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `fight`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, smoke `funnel`, `generator`, `jet`, `salvo`, and `pieces`. Options for quality, sun, distance, `storm=3` for the waves of a storm and `flip=1`, the upside-down matrix of the game.
-- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it. `-Fire` does the same with a burning ship, and sets off a blast in its hull. `-Sunny` films blasts under a clear sky, one of them in high waves.
+- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `fight`, `barrage`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, smoke `funnel`, `generator`, `jet`, `salvo`, and `pieces`. Options for quality, sun, distance, `storm=3` for the waves of a storm and `flip=1`, the upside-down matrix of the game.
+- **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. `-Options` works every control of our tab in the game's options, looks at what reaches the running mod and at the file, and takes pictures of the tab. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it. `-Fire` does the same with a burning ship, and sets off a blast in its hull. `-Sunny` films blasts under a clear sky, one of them in high waves.
 
 ### Measured and not
 
@@ -256,4 +267,6 @@ ftd-water-realism's lessons hold here too. New ones:
 - **The weather of a scene has to be fixed.** The game goes back to the weather of the area every frame unless the player's options fix one.
 - **A light must end with its fire.** Lamps that died after a third of a second left the ship black beside a burning hole.
 - **Pictures take turns.** The game uses eight, so what is read from a `Picture` before it is filled is eight pictures old, and nothing the first time. Lab and tests used one and never saw it.
+- **Judge a fight, not a blast.** Every blast looked right alone, and thirty of them hid the ship. The scene `barrage` shows both, and the magazine in it has to stand out.
+- **A small cloud is not a small copy of a large one.** It rises and spreads up to twice as far for its size, and close by a cloud covers more than its middle tells. `Budget` guessed both too low, so many small clouds cost half as much again as they were allowed.
 - **Rebuild by hash.** Copied files carry old times, and shaders were skipped. The compiler compares contents now, also those of files that a shader includes from another folder, as the lab's do.
