@@ -98,15 +98,15 @@ namespace FtdExplosionRealism.Gpu
         {
             for (int i = 0; i < live.Length; i++)
             {
-                ref var l = ref live[i]; float s = l.Blast.Size, brake = 22f / MathF.Sqrt(MathF.Max(s, 0.1f)); if (l.Id == 0 || s < 1.5f || l.Blast.Contact == Contact.Inside || l.Blast.Medium == Medium.Deep || l.Age * brake > 6f && s <= l.Stirred * 1.25f) continue;
-                float ball = s * (0.22f + (Swells(l.Blast.Cause) - 0.22f) * (1f - MathF.Exp(-brake * l.Age))), more = MathF.Max(0f, ball * ball * ball - l.Ball * l.Ball * l.Ball); l.Ball = MathF.Max(l.Ball, ball); // as in Burst
-                bool first = s > l.Stirred * 1.25f; if (first) l.Stirred = s; if (usedKnots == 0) continue; var at = l.Blast.At + l.Blast.Carry * ((1f - MathF.Exp(-brake * l.Age)) / brake); /* its gas is braked as it swells */ if (first) Split(at, s);
+                ref var l = ref live[i]; float s = l.Shown, age = l.Age - l.From, brake = 22f / MathF.Sqrt(MathF.Max(s, 0.1f)); if (l.Id == 0 || s < 1.5f || l.Blast.Medium == Medium.Deep || age * brake > 6f) continue; // Shown is 0 while it is enclosed
+                float ball = s * (0.22f + (Swells(l.Blast.Cause) - 0.22f) * (1f - MathF.Exp(-brake * age))), more = MathF.Max(0f, ball * ball * ball - l.Ball * l.Ball * l.Ball); l.Ball = MathF.Max(l.Ball, ball); // as in Burst
+                if (usedKnots == 0) continue; var at = l.Blast.At + l.Blast.Carry * ((1f - MathF.Exp(-brake * age)) / brake); /* its gas is braked as it swells */ bool stirs = age < 0.15f; if (stirs) Split(at, s); // not only once, because a missile may smoke for a frame or two after its own blast
                 for (int n = 0; n < plumes.Length; n++)
                 {
                     int k = Loose(plumes[n]); for (; k >= 0; k = knots[k].Older)
                     {
                         ref var o = ref knots[k]; var d = o.At - at; float far = d.Length; if (far > s * 4f) continue;
-                        if (first && far < s * 2f) { float near = Ease(2f - far / s, 1.4f); o.Stir = MathF.Max(o.Stir, near + 2.5f * Ease(0.55f - far / s, 0.4f)); o.Swell = MathF.Max(o.Swell, near * s * 0.5f); o.Blown = true; }
+                        if (stirs && far < s * 2f) { float near = Ease(2f - far / s, 1.4f); o.Stir = MathF.Max(o.Stir, near + 2.5f * Ease(0.55f - far / s, 0.4f)); o.Swell = MathF.Max(o.Swell, near * s * 0.5f); o.Blown = true; }
                         o.At += d.Unit(V3.Up) * (MathF.Pow(far * far * far + more, 1f / 3f) - far);
                     }
                 }
@@ -125,15 +125,15 @@ namespace FtdExplosionRealism.Gpu
             }
         }
 
-        // The first knot that a blast can move, or -1.
-        private int Loose(in Plume p) => p.Head >= 0 && p.Open ? knots[p.Head].Older : p.Head;
+        // The first knot that a blast can move, or -1. A source that said nothing this time has ended, so nothing holds its knot any more.
+        private int Loose(in Plume p) => p.Head >= 0 && p.Open && p.Told ? knots[p.Head].Older : p.Head;
 
         /// <summary>Behind something fast the knots lie further apart than a blast is wide, and the piece between two of them would go straight through its hole. So there are more of them near it.</summary>
         private void Split(V3 at, float s)
         {
             for (int n = 0; n < plumes.Length; n++)
             {
-                int k = Loose(plumes[n]); while (k >= 0 && knots[k].Older >= 0)
+                int k = plumes[n].Head; while (k >= 0 && knots[k].Older >= 0)
                 {
                     int older = knots[k].Older; var a = knots[k]; var b = knots[older]; var way = b.At - a.At; float len = way.Length; int parts = Math.Min((int)MathF.Ceiling(len / (0.35f * s)), 6);
                     if (parts > 1 && (a.At + way * Math.Clamp(V3.Dot(at - a.At, way) / (len * len), 0f, 1f) - at).Length < s * 2f)

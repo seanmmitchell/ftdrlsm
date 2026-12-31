@@ -18,15 +18,17 @@ PlumeV PlumeVertex(uint v : SV_VertexID)
 }
 
 // One view ray and the tube it goes through.
-struct Line { float3 from, ray, axis; float atA, byA, atB, byB, fine, vague; }; // metres past the first plane and before the second, and how they change along the ray; repeats of the noise per pixel one metre away, and per step
+struct Line { float3 from, ray, axis; float atA, byA, atB, byB, fine, step; }; // metres past the first plane and before the second, and how they change along the ray; repeats of the noise per pixel one metre away, and metres per step
 // What is at one point of it. s: share of the way between the planes, r: radius there, o: place in radii, q: its square. shape above 0 is smoke.
 struct Bit { float s, r, q, age, bend, n1, n, soft, shape, old; float3 o, at; };
 Bit Look(Puff u, Line l, float t)
 {
     Bit b = (Bit)0; float da = max(l.atA + l.byA * t, 0), db = max(l.atB + l.byB * t, 0); b.s = da / max(da + db, 1e-4); b.r = lerp(u.A.w, u.B.w, b.s); float3 p = l.from + l.ray * t; b.o = (p - l.axis * b.s) / b.r; b.q = dot(b.o, b.o); b.shape = -0.05; if (b.q >= 1 || Sea.z > 0.5 && Sea.w < 0.5 && u.A.y + p.y < Sea.x) return b;
     b.age = lerp(u.RootA.w, u.RootB.w, b.s); b.old = saturate(b.age / u.Tint.w); b.at = (lerp(u.RootA.xyz, u.RootB.xyz, b.s) + b.o * b.r) * u.Look.x; b.at.y -= b.age * 0.035; // it rolls on as it hangs
-    b.soft = max(saturate(l.fine * t * 16 - 0.2), saturate(l.vague * 3.5 - 0.35)); // lumps smaller than a pixel would only sparkle, and those finer than a step show as grain
-    b.bend = Noise.SampleLevel(Wrap, b.at * 0.55, 0) - 0.5; b.n1 = lerp(Noise.SampleLevel(Wrap, b.at + b.bend * 0.16, 0), 0.5, b.soft * 0.8); float n2 = lerp(Noise.SampleLevel(Wrap, b.at * 2.6 + b.bend * 0.3 + 0.37, 0), 0.5, max(saturate(l.fine * t * 14 - 0.4), saturate(l.vague * 9 - 0.35))); b.n = b.n1 * 0.66 + n2 * 0.34;
+    // How far apart the samples are here, by the rule of SortPlumes. Asked of the point and not of the piece, or the lumps would change all at once where two pieces meet. Which: share of the steps that the budget leaves, most steps.
+    float want = clamp(4 + 0.1 * b.r * u.Look.x / (l.fine * max(t, b.r)), 4, asfloat(Which.y)), vague = u.Look.x * max(2 * b.r / max(min(want, 8), want * asfloat(Which.x)), l.step);
+    b.soft = max(saturate(l.fine * t * 16 - 0.2), saturate(vague * 3.5 - 0.35)); // lumps smaller than a pixel would only sparkle, and those finer than a step show as grain
+    b.bend = Noise.SampleLevel(Wrap, b.at * 0.55, 0) - 0.5; b.n1 = lerp(Noise.SampleLevel(Wrap, b.at + b.bend * 0.16, 0), 0.5, b.soft * 0.8); float n2 = lerp(Noise.SampleLevel(Wrap, b.at * 2.6 + b.bend * 0.3 + 0.37, 0), 0.5, max(saturate(l.fine * t * 14 - 0.4), saturate(vague * 9 - 0.35))); b.n = b.n1 * 0.66 + n2 * 0.34;
     b.shape = (1 - b.q) * 1.30 + 0.22 - (1 - b.n) * (1.05 + 0.35 * b.old) + b.bend * 0.55; return b;
 }
 
@@ -44,9 +46,9 @@ PlumeO PlumePixel(PlumeV i)
     if (abs(byB) > 1e-5) { float t = -atB / byB; if (byB > 0) near = max(near, t); else far = min(far, t); } else if (atB < 0) discard;
     if (far <= near) discard;
 
-    // As many steps as the ray has smoke to cross: Look.z of them for the whole width. Its pieces share a ray, so together they do not cost more than one that is as long.
-    int steps = (int)max(ceil(u.Look.z * (far - near) / (2 * wide)), 3); float step = (far - near) / steps, first = step * Dither(i.clip.xy + March.z * 5.3), t = near, last = near, through = 1, walk = 0, seen = 0; float3 sum = 0; bool inside = false; float4 was = 0; // light and thickness at the last sample. The mean of two neighbours counts for the way between them, so it hardly matters where a ray began. The first and the last one lie on the ends, where the next piece goes on
-    Line l; l.from = from; l.ray = ray; l.axis = axis; l.atA = atA; l.byA = byA; l.atB = atB; l.byB = byB; l.fine = u.Look.x * 2 * March.y / (Screen.y * length(ViewProj[1].xyz)); l.vague = u.Look.x * 2 * wide / max(u.Look.z, 3);
+    // As many steps as the ray has smoke to cross: Look.z of them for the whole width. Its pieces share a ray, so together they do not cost more than one that is as long. Never more than Look.z: along a missile trail a piece is many times as long as it is wide.
+    int steps = (int)max(ceil(u.Look.z * min((far - near) / (2 * wide), 1)), 3); float step = (far - near) / steps, first = step * Dither(i.clip.xy + March.z * 5.3), t = near, last = near, through = 1, walk = 0, seen = 0; float3 sum = 0; bool inside = false; float4 was = 0; // light and thickness at the last sample. The mean of two neighbours counts for the way between them, so it hardly matters where a ray began. The first and the last one lie on the ends, where the next piece goes on
+    Line l; l.from = from; l.ray = ray; l.axis = axis; l.atA = atA; l.byA = byA; l.atB = atB; l.byB = byB; l.fine = u.Look.x * 2 * March.y / (Screen.y * length(ViewProj[1].xyz)); l.step = (far - near) > 2 * wide ? step : 0;
     float ahead = dot(ray, Sun.xyz) * 0.5 + 0.5; float3 sun = SunLight.rgb * (1.5 + 1.3 * pow(saturate(ahead), 8)), tint = u.Tint.rgb;
     float4 cloud = Far.Load(int3(i.clip.xy, 0)); float middle = cloud.x / max(cloud.w, 1e-3), blur = 4 + 3 * cloud.z / max(cloud.w, 1e-3) + step; // the smoke of a blast has no sharp front, so a plume sinks into it over some metres, more where that smoke is thin
     for (int k = 0; k <= steps + 1 && through > 0.02; k++)

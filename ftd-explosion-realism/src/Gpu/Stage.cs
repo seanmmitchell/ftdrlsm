@@ -21,8 +21,8 @@ namespace FtdExplosionRealism.Gpu
     /// </summary>
     public sealed partial class Stage
     {
-        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop. Ball: how far its gas has pushed the smoke of plumes, Stirred: the size with which it stirred them.</summary>
-        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop, Ball, Stirred; public Pose Pose; public V3 Speed; public bool Open; }
+        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop. Shown: size of its last fireball, From: Age at which that began, Ball: how far its gas has pushed the smoke of plumes.</summary>
+        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop, Shown, From, Ball; public Pose Pose; public V3 Speed; public bool Open; }
         /// <summary>Spent and Life: age and end. Late: since its grid was built. Calm: since its last blast. Size: what Look.x moves towards.</summary>
         private struct Body { public Cloud Data; public float Life, Spent, Late, Calm, Size; public int Side, X, Y, Z; public bool Used, Built; }
 
@@ -64,7 +64,7 @@ namespace FtdExplosionRealism.Gpu
             // What is shut in gets no cloud before it has a way out.
             int cloud = b.Contact == Contact.Inside ? Anchor(b) : Take(b); bool rich = b.Cause == Cause.Magazine || b.Cause == Cause.Fuel;
             live[at] = new Live { Blast = b, Id = nextId++, Cloud = cloud, Pose = Pose.Level(b.At), Pops = rich ? 2 + (int)MathF.Min(b.Size * 0.3f, 6f) : 0, NextPop = 0.12f }; if (nextId <= 0) nextId = 1; Alive = true;
-            if (b.Contact != Contact.Inside) Fireball(live[at]); BeginEffects(live[at]);
+            if (b.Contact != Contact.Inside) { live[at].Shown = b.Size; Fireball(live[at]); } BeginEffects(live[at]);
             return live[at].Id;
         }
 
@@ -92,7 +92,7 @@ namespace FtdExplosionRealism.Gpu
         {
             int i = Find(id); if (i < 0 || !(size > live[i].Blast.Size && size < float.MaxValue)) return; size = MathF.Min(size, Largest);
             ref var l = ref live[i]; float had = l.Blast.Size; l.Blast.Size = size; l.Blast.Cause = cause; if (cause == Cause.Magazine || cause == Cause.Fuel) l.Pops = Math.Max(l.Pops, 3);
-            if (l.Blast.Contact != Contact.Inside && size > had * 1.25f && l.Age < 0.5f) { l.Cloud = Take(l.Blast); Fireball(l); } // the small ball is swallowed by the large one
+            if (l.Blast.Contact != Contact.Inside && size > had * 1.25f && l.Age < 0.5f) { l.Cloud = Take(l.Blast); l.Shown = size; l.From = l.Age; Fireball(l); } // the small ball is swallowed by the large one
         }
 
         /// <summary>Whether this blast can still use Follow. The game side stops following when it is over.</summary>
