@@ -76,7 +76,7 @@ float4 Read(int2 w) { return Fresh(w) ? 0 : State[w & GridN() - 1]; }
     float2 slope = float2(r.x - l.x, f.x - b.x) / (2 * Grid.z); float steep = length(slope);
     s.x += pushed * 0.26 - depth * dt / Grid.z * spread;
     // A wave that runs into a hull stops there: it piles up on that side, is thrown back, and leaves a calmer lee behind.
-    float2 at0 = CellCentre(w); float raw = WaveRaw(at0, Wave.w); float2 flow = WaveFlow(raw); float block = HullBlock(hull);
+    float2 at0 = CellCentre(w); float crest, raw = WaveCrest(at0, Wave.w, crest); float2 flow = WaveFlow(raw); float block = HullBlock(hull);
     float4 beside4 = saturate(float4(HullBlock(HullNew[w - int2(1, 0) & n - 1]), HullBlock(HullNew[w + int2(1, 0) & n - 1]), HullBlock(HullNew[w - int2(0, 1) & n - 1]), HullBlock(HullNew[w + int2(0, 1) & n - 1])) - block);
     float into = dot(beside4, float4(-flow.x, flow.x, -flow.y, flow.y)); s.x += dt * min(depth, 3) / Grid.z * into * 0.8;
     float crash = max(into, 0);
@@ -100,10 +100,10 @@ float4 Read(int2 w) { return Fresh(w) ? 0 : State[w & GridN() - 1]; }
     // Foam rides on the moving water, fades slowly in the open and is renewed by anything violent.
     float2 at = (w + 0.5) - ((s.yz + float2(l.y, b.z)) * 0.5 + flow * 0.22 * (1 - block)) * dt / Grid.z - 0.5; int2 i = (int2)floor(at); float2 k = at - i;
     float foam = lerp(lerp(State[i & n - 1].w, State[i + int2(1, 0) & n - 1].w, k.x), lerp(State[i + int2(0, 1) & n - 1].w, State[i + 1 & n - 1].w, k.x), k.y);
-    foam = lerp(foam, (l.w + r.w + b.w + f.w) * 0.25, 0.012) * exp(-dt * (0.20 + 1.3 * saturate(foam - 0.35)));
+    float giant = Giant(); foam = lerp(foam, (l.w + r.w + b.w + f.w) * 0.25, 0.012) * exp(-dt * lerp(0.20 + 1.3 * saturate(foam - 0.35), 0.35 + 2.6 * saturate(foam - 0.12), giant)); // high waves run fast, what they leave behind would cover them whole
     float rate = abs(pushed) / dt, beside = max(max(HullNew[w - int2(1, 0) & n - 1], HullNew[w + int2(1, 0) & n - 1]), max(HullNew[w - int2(0, 1) & n - 1], HullNew[w + int2(0, 1) & n - 1]));
     foam += dt * (breaking * 3 + saturate((rate - 2.5) * 0.08) * 4 + (beside > 0.05 && hull < 0.05 ? 0.05 + 0.5 * saturate(s.x * 0.7) : 0) + saturate(-pushed / dt * 0.10) * 0.9);
-    foam += dt * ((0.72 + 0.5 * Steep()) * Whitecap(raw, 0.3, at0) + saturate(crash * 0.3) * 2.2);
+    foam += dt * ((0.72 + 0.5 * Steep()) * Whitecap(raw, 0.3, at0, crest) + saturate(crash * 0.3) * 2.2);
     int air = AirIndex(float3(at0.x, SeaPlane.x + raw + s.x + 0.6, at0.y), GridOld.xy); if (air >= 0) foam += dt * 0.7 * saturate(Air[air] / 256.0 * 0.4 - 0.1); // spray falling back
     s.w = min(foam, 1.1);
 

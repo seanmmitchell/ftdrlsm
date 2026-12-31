@@ -158,6 +158,15 @@ namespace FtdWaterRealism.Gpu
             return t;
         }
 
+        /// <summary>A texture someone else owns, to draw into.</summary>
+        public Resource WrapTarget(IntPtr native, Format format)
+        {
+            var p = (void*)native; ComObject.AddRef(p);
+            var t = new Resource(p); TextureDesc d; GetDesc(p, &d); t.Desc = d;
+            var v = stackalloc uint[5]; v[0] = (uint)format; v[1] = 4; v[2] = v[3] = v[4] = 0; t.Rtv = View(9, p, v, "CreateRenderTargetView");
+            return t;
+        }
+
         // Unity creates most textures without a fixed format and picks one per view, so we have to as well.
         private static uint Typed(uint f, bool linear) => f switch
         {

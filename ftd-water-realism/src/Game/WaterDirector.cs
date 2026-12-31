@@ -30,7 +30,7 @@ namespace FtdWaterRealism.Game
         {
             public MainConstruct Of = null!; public CraftBody? Body; public DeckView? View; public float Distance, NextScan, NextView; public int BlocksAtScan = -1; public bool Wanted;
             // Where the sea stands on the hull at rest, in its own space, and what stays dry with it standing there.
-            public ulong[]? Inside, Solid; public float Waterline = float.NaN, FloodedAt, Floor, NextFlood;
+            public ulong[]? Inside, Solid; public float Waterline = float.NaN, FloodedAt, Floor, NextFlood; public volatile int Flooded;
         }
 
         private Settings settings = null!;
@@ -229,7 +229,7 @@ namespace FtdWaterRealism.Game
             d.Eye = new F4(eye.x, eye.y, eye.z, seconds);
             d.Sun = sunDirection; d.Light(sunLight, ambient); d.SunLight.W = above ? 0f : Mathf.Max(sunk, 0.001f);
             var fog = Light(RenderSettings.fogColor, 1f, linear);
-            d.Fog = new F4(fog.X, fog.Y, fog.Z, !RenderSettings.fog ? 0f : RenderSettings.fogMode == FogMode.ExponentialSquared ? -RenderSettings.fogDensity : RenderSettings.fogDensity);
+            d.Fog = new F4(fog.X, fog.Y, fog.Z, !RenderSettings.fog ? 0f : RenderSettings.fogMode == FogMode.ExponentialSquared ? -RenderSettings.fogDensity * (above && GpuHost.Fogged ? 1.2011224f : 1f) : RenderSettings.fogDensity); // the factor by which the game's fog bank takes solid things to be fogged already
             float jump = waves.Time - waveTime; f.WaveTimeOld = Mathf.Abs(jump) > 1f ? waves.Time : waveTime; waveTime = waves.Time;
             d.Wave = new F4(waves.Amplitude, waves.frequency, waves.chop, waves.Time);
             d.WaveB = new F4(waves.Smooth, waves.speed, waves.VertComplexity, waves.opposingWaves ? 1f : 0f);
@@ -237,7 +237,7 @@ namespace FtdWaterRealism.Game
             d.SeaPlane = new F4(level, (level - away) / 1e6f, 5f / 1200f, Mathf.Clamp01((waves.Amplitude - 1f) * 0.3f));
             var body = Light(sea.surfaceFX.WaterColor, 1f, linear);
             d.Body = new F4(body.X * 0.8f, body.Y * 0.8f, body.Z * 0.8f, 7f);
-            d.DryPos = Vector(Shader.GetGlobalVector("_Pos")); d.DrySize = Vector(Shader.GetGlobalVector("_Size")); d.DryTurn = Matrix(Shader.GetGlobalMatrix("_Matrix").transpose);
+            d.DryPos = Vector(Shader.GetGlobalVector("_Pos")); d.DrySize = Vector(Shader.GetGlobalVector("_Size")); d.DrySize.W = 0f; d.DryTurn = Matrix(Shader.GetGlobalMatrix("_Matrix").transpose);
             f.Land = land.Heights; f.LandCells = LandScan.Cells; f.LandSize = LandScan.Size; f.LandVersion = land.Version; f.LandX = land.X; f.LandZ = land.Z;
             for (int i = 0; i < WaterGpu.MaxCrafts; i++) f.Crafts[i] = null;
             int n = 0; d.Hull = default; d.Berth = default; f.Seen = -1;
@@ -246,6 +246,8 @@ namespace FtdWaterRealism.Game
                 var t = c.Of.myTransform; if (c.Body == null || t == null || n >= MostCrafts) continue;
                 Vector3 p = t.position, r = t.right, u = t.up, a = t.forward;
                 if (ReferenceEquals(c, seen) && c.View != null) { f.Seen = n; f.Above = c.View.Native; f.AboveFar = c.View.FarHeight; f.AboveNear = c.View.NearHeight; seen = null; }
+                // The game's box is as large as the whole ship, and would take the sea beside a hull that is narrower below. It is needed only for water that got in.
+                if (c.Body.Inside != null) { var shape = c.Body.Map; var q = t.InverseTransformPoint(new Vector3(d.DryPos.X, d.DryPos.Y, d.DryPos.Z)); if (q.x > shape.OriginX && q.z > shape.OriginZ && q.x < shape.OriginX + shape.Width * shape.Size && q.z < shape.OriginZ + shape.Length * shape.Size) d.DrySize = c.Flooded < 8 ? default : new F4(d.DrySize.X, d.DrySize.Y, d.DrySize.Z, 1f); }
                 f.Crafts[n] = c.Body; f.Speeds[n] = c.Of.VelocityVector.magnitude; f.Poses[n] = new Pose { Px = p.x, Py = p.y, Pz = p.z, Rx = r.x, Ry = r.y, Rz = r.z, Ux = u.x, Uy = u.y, Uz = u.z, Fx = a.x, Fy = a.y, Fz = a.z };
                 if (n++ == 0) { var map = c.Body.Map; var mid = t.TransformPoint(map.OriginX + map.Width * map.Size * 0.5f, 0f, map.OriginZ + map.Length * map.Size * 0.5f); d.Hull = new F4(mid.x, mid.y, mid.z, Mathf.Max(map.Width, map.Length) * map.Size * 0.9f); d.Berth = Berth(a, map.Width * map.Size, map.Length * map.Size); }
             }
@@ -331,7 +333,7 @@ namespace FtdWaterRealism.Game
         private static System.Threading.Tasks.Task<ulong[]> Enclose(Craft c, int width, int length)
         {
             var solid = c.Solid!; c.FloodedAt = c.Waterline; int water = float.IsNaN(c.Waterline) ? -1 : (int)Mathf.Clamp(Mathf.Floor(c.Waterline - c.Floor - 0.5f), -1f, Enclosure.Layers);
-            return System.Threading.Tasks.Task.Run(() => Enclosure.Find(width, length, solid, water));
+            return System.Threading.Tasks.Task.Run(() => { var inside = Enclosure.Find(width, length, solid, water); c.Flooded = Enclosure.Flooded(width, length, solid, inside, water); return inside; });
         }
 
         /// <summary>A ship that settles, rises or turns over floods through other openings.</summary>

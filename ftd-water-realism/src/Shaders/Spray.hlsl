@@ -102,8 +102,8 @@ void Burst(float3 p, float2 n, float2 place, float width, float3 carry, float hi
 [numthreads(8, 8, 1)] void SpraySea(uint3 id : SV_DispatchThreadID)
 {
     uint s = Seed(id.xy, asuint(Eye.w) + 5); float turn = Random(s) * 2 * PI, r = 4 + 150 * pow(Random(s), 0.6); float2 xz = Eye.xz + r * float2(sin(turn), cos(turn)), way = WindWay();
-    float raw = WaveRaw(xz, Wave.w), high = raw / max(Wave.x, 0.2); if (high < 0.35) return;
-    float front = WaveRaw(xz + way * 1.1, Wave.w), back = WaveRaw(xz - way * 1.1, Wave.w), sharp = raw - 0.5 * (front + back), cap = Whitecap(raw, abs(front - back) / 2.2, xz);
+    float crest, raw = WaveCrest(xz, Wave.w, crest), high = raw / max(Wave.x, 0.2); if (high < lerp(0.35, 0.1, Giant())) return;
+    float front = WaveRaw(xz + way * 1.1, Wave.w), back = WaveRaw(xz - way * 1.1, Wave.w), sharp = raw - 0.5 * (front + back), cap = Whitecap(raw, abs(front - back) / 2.2, xz, crest);
     // Only at the very top of a breaking wave, and in gusts: a lip that tears here and there, not a haze over the whole sea.
     float go = saturate(cap * 1.4) * saturate(sharp * 4 - 0.5) * saturate(high * 2 - 0.8), gust = smoothstep(0.42, 0.70, Jet(float2(dot(xz, float2(-way.y, way.x)) * 0.35, Eye.w * 0.8 + dot(xz, way) * 0.1))); if (Random(s) > go * gust * 2.6) return;
     float2 side = float2(-way.y, way.x); float3 w = Wind(), p = float3(xz.x, SeaTop(xz), xz.y);

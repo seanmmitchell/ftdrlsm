@@ -83,11 +83,28 @@ namespace FtdWaterRealism.Game
         /// <summary>Queue the inputs last given out by Next for the picture about to be taken.</summary>
         public void Submit()
         {
+            // The game's fog bank comes after our sea and asks this texture how far away things are. Until it is done the sea is in it too.
+            bool fogged = Fogged && !Flat && camera != null; inputs[next].Depths = fogged ? Depths(camera!.pixelWidth, camera.pixelHeight) : IntPtr.Zero;
             commands.Clear();
             commands.IssuePluginEvent(pointer, next);
-            last.Clear(); last.IssuePluginEvent(skyPointer, pictures++ < 16 || pictures % 8 == 0 ? next + Slots : next);
+            last.Clear();
+            if (fogged) { commands.SetGlobalTexture(DepthName, depths); last.SetGlobalTexture(DepthName, BuiltinRenderTextureType.ResolvedDepth); }
+            last.IssuePluginEvent(skyPointer, pictures++ < 16 || pictures % 8 == 0 ? next + Slots : next);
             while (retired.Count > 0 && Time.frameCount - retired.Peek().frame > 6) retired.Dequeue().what.Dispose();
         }
+
+        private static readonly int DepthName = UnityEngine.Shader.PropertyToID("_CameraDepthTexture"), BankName = UnityEngine.Shader.PropertyToID("_FogBankDensity");
+        /// <summary>Whether the game lays its fog bank over this picture.</summary>
+        public static bool Fogged => UnityEngine.Shader.GetGlobalFloat(BankName) > 0f;
+        internal static bool Flat = false; // for the probe: leave the fog bank as it is
+        private RenderTexture? depths;
+        private IntPtr Depths(int width, int height)
+        {
+            if (depths != null && (depths.width != width || depths.height != height)) { var old = depths; depths = null; Retire(new Unwanted(old)); }
+            if (depths == null) { depths = new RenderTexture(width, height, 0, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear) { name = "ftd-water-realism depths", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Point }; depths.Create(); }
+            return depths.GetNativeTexturePtr();
+        }
+        private sealed class Unwanted : IDisposable { private readonly RenderTexture what; public Unwanted(RenderTexture what) => this.what = what; public void Dispose() { what.Release(); UnityEngine.Object.Destroy(what); } }
 
         public void Detach() { if (camera != null) { camera.RemoveCommandBuffer(When, commands); camera.RemoveCommandBuffer(Finished, last); camera.forceIntoRenderTexture = forced; } camera = null; }
 
@@ -98,7 +115,7 @@ namespace FtdWaterRealism.Game
         {
             if (Time.frameCount - since <= 6) return false;
             while (retired.Count > 0) retired.Dequeue().what.Dispose();
-            commands.Release(); last.Release(); water.Dispose(); gpu.Dispose();
+            commands.Release(); last.Release(); water.Dispose(); gpu.Dispose(); if (depths != null) new Unwanted(depths).Dispose(); depths = null;
             return true;
         }
 

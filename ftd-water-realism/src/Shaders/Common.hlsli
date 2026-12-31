@@ -16,7 +16,7 @@ cbuffer Frame : register(b0)
     float4 Grid;       // first cell x, z, cell size, cells per side
     float4 GridOld;    // first cell x, z before scrolling, step seconds, wave depth of the ship-made waves
     float4 Hull;       // centre and radius of what may be reflected
-    float4 DryPos, DrySize; // box in which the game removes water, half sizes
+    float4 DryPos, DrySize; // box in which the game removes water, half sizes. w: 1 when the rooms of the ship in it are known
     float4x4 DryTurn;
     float4 Land;       // map of the land: centre x, z, cell size, cells per side, or 0 when there is none near
     float4 Berth;      // the ship in the lead seen from above: way ahead x, z, half width, half length. Its centre is that of Hull
@@ -35,6 +35,7 @@ cbuffer Craft : register(b1)
 };
 
 static const float G = 9.81, PI = 3.14159265, EMPTY = -1e6;
+static const float DEEP = 4.5; // metres of water over a deck up to which the deck solver decides what lies on it. Beyond that it is simply under the sea
 
 float3 CraftPos() { return float3(Right.w, Up.w, Ahead.w); }
 float3 ToWorld(float3 p) { return CraftPos() + Right.xyz * p.x + Up.xyz * p.y + Ahead.xyz * p.z; }

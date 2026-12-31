@@ -3,10 +3,10 @@
 A water mod for **From the Depths**, built on a fluid simulation that runs on the graphics card.
 
 - **The sea** carries wind waves of every size down to ripples. Light shines through the crests, and the water mirrors the sky you actually see, clouds and sunset included.
-- **Crests break.** The highest waves turn white at the lip and leave a torn net of foam behind. The stronger the sea, the more of them break, and the wind tears mist and droplets off the top.
+- **Crests break.** The highest waves turn white at the lip and leave a torn net of foam behind. The stronger the sea, the more of them break, and the wind tears mist and droplets off the top. On waves as high as a house only the ridge breaks, with torn foam running down the face.
 - **Ships move the water.** Hulls push up a bow wave and leave a wake. Bows that slam into a wave throw spray.
 - **Waves crash into large objects.** At hulls, rocks and steep shores the water piles up and bursts, runs around the sides and is calmer behind.
-- **Waves come aboard.** Water that tops the rail floods the deck, surges as the ship rolls, runs around the superstructure and pours over the side.
+- **Waves come aboard.** Water that tops the rail floods the deck, surges as the ship rolls, runs around the superstructure and pours over the side in uneven streams.
 - **Wet ships look wet**, then dry.
 - **Dry hulls stay dry inside.** The sea shows only in rooms that it can really get into, such as through a hole in the side.
 
@@ -23,7 +23,7 @@ Slightly less than the stock sea, because the stock sea renders the scene a seco
 
 Averages of six alternating runs at 2560 x 1440 on an RTX 4070 Ti SUPER and Ryzen 9 7950X. FtD Water Realism was cheaper in all six, by 0.43 ms on average. Of its own cost, 1.2 to 1.8 ms is on the GPU and 0.1 to 0.2 ms on the CPU. Every twenty seconds one frame takes 1 to 4 ms longer, when the mod looks down on the ship to see how its deck and turrets lie.
 
-Checked again on 30 December 2026 after the fixes to foam, spray and deck water, while other programs kept the processor busy: FtD Water Realism was again cheaper in all six pairs (17.6 against 24.9 ms). The table is from the quiet machine before those fixes.
+Checked again on 31 December 2026, after the rework of big waves, waterfalls and haze: again cheaper in all six pairs, by 0.3 to 1.4 ms in the five that nothing else disturbed (9.5 against 10.2 ms on average), with 1.5 to 1.7 ms on the GPU. The table is older.
 
 ## Build and install
 
@@ -57,6 +57,6 @@ To remove the mod, delete `Mods\ftd-water-realism` from the player folder (`%USE
 
 ## With other mods
 
-This is one of a [set of realism mods](../README.md). It works alone and never looks for the others. Drawing happens in two command buffers on the main camera, at `BeforeForwardAlpha` and `AfterForwardAlpha`. The second one also reads the sky for reflections, so a mod that draws smoke or haze should come after it there. While the camera is above the waves, the game's own sea is taken away.
+This is one of a [set of realism mods](../README.md). It works alone and never looks for the others. Drawing happens in two command buffers on the main camera, at `BeforeForwardAlpha` and `AfterForwardAlpha`. The second one also reads the sky for reflections, so a mod that draws smoke or haze should come after it there. In between, the global `_CameraDepthTexture` also contains the sea, so that the game's fog bank fogs each wave by its real distance. The depth buffer itself is unchanged. While the camera is above the waves, the game's own sea is taken away.
 
 How it works, and how to test it without starting the game: [DESIGN.md](DESIGN.md).

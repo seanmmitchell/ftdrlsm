@@ -18,6 +18,7 @@ param(
     [switch] $Holed, # with -Rooms: after cutting a hole into the side, first above the sea and then below
     [switch] $Checks, # instead of pictures: origin shift, diving, on and off, every quality
     [switch] $Land, # instead of the open sea: a moored ship beside a steep shore
+    [switch] $Tall, # instead of the usual views: waves far higher than the ship, seen from close to the water
     [switch] $Multithreaded, # render on a separate thread, as the game does with a window
     [switch] $Ready, # the caller has built the probe and checked that no game was open, so scenes can run side by side. Not for -Timing
     [int] $Seconds = 100,
@@ -55,7 +56,7 @@ $before = Get-Snapshot
 $game = $null
 try {
     $env:SteamAppId = $env:SteamGameId = '268650'
-    $env:FTD_WATER_REALISM_PROBE = $Out; $env:FTD_WATER_REALISM_PROBE_QUICK = [string][int][bool]$Quick; $env:FTD_WATER_REALISM_PROBE_CHECKS = [string][int][bool]$Checks; $env:FTD_WATER_REALISM_PROBE_ROOMS = [string]([int][bool]$Rooms + [int]($Rooms -and $Holed)); $env:FTD_WATER_REALISM_PROBE_LAND = [string][int][bool]$Land; $env:FTD_WATER_REALISM_PROBE_TIMING = [string][int][bool]$Timing
+    $env:FTD_WATER_REALISM_PROBE = $Out; $env:FTD_WATER_REALISM_PROBE_TALL = [string][int][bool]$Tall; $env:FTD_WATER_REALISM_PROBE_QUICK = [string][int][bool]$Quick; $env:FTD_WATER_REALISM_PROBE_CHECKS = [string][int][bool]$Checks; $env:FTD_WATER_REALISM_PROBE_ROOMS = [string]([int][bool]$Rooms + [int]($Rooms -and $Holed)); $env:FTD_WATER_REALISM_PROBE_LAND = [string][int][bool]$Land; $env:FTD_WATER_REALISM_PROBE_TIMING = [string][int][bool]$Timing
     $options = @('-batchmode', '-logFile', "`"$Out\unity.log`""); if ($Multithreaded) { $options += '-force-gfx-mt' }
     $game = Start-Process (Join-Path $GamePath 'From_The_Depths.exe') -PassThru -WindowStyle Hidden -WorkingDirectory $Out -ArgumentList $options
     $clock = [Diagnostics.Stopwatch]::StartNew(); $size = 0; $progress = 0

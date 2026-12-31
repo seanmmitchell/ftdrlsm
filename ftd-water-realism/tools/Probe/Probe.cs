@@ -44,6 +44,7 @@ namespace FtdWaterRealismProbe
         private static bool Holed => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_ROOMS") == "2";
         private static bool Checks => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_CHECKS") == "1";
         private static bool TimingOnly => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_TIMING") == "1";
+        private static bool Tall => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_TALL") == "1";
         private static bool AtLand => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_LAND") == "1";
         private static bool Quick => Environment.GetEnvironmentVariable("FTD_WATER_REALISM_PROBE_QUICK") == "1";
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -171,6 +172,7 @@ namespace FtdWaterRealismProbe
             var flat = Quaternion.Euler(0f, t.eulerAngles.y, 0f);
             var mid = t.TransformPoint(centre); mid.y = Mathf.Lerp(mid.y, 0f, 0.7f);
             c.transform.position = mid + flat * offset;
+            if (ride >= 0f) { var e = c.transform.position; e.y = UniMath.MainFrame.GetWaterHeightAtFramePoint(FtdEnvironmentManager.Instance.GetCurrentWaveSettings(), e, QueryType.Full) + ride; c.transform.position = e; var to = mid + flat * look; to.y = e.y + look.y; c.transform.LookAt(to); return; }
             c.transform.LookAt(mid + flat * look);
         }
 
@@ -182,7 +184,27 @@ namespace FtdWaterRealismProbe
         private void LateUpdate()
         {
             AudioListener.volume = 0f;
-            if (filming && Eye != null) { strayed = Vector3.Distance(Eye.transform.position, placed); Aim(Eye); FtdEnvironmentManager.Instance.TimeOfDay = 10.5f; ((BrilliantSkies.Environments.Oceans.Ocean)FtdEnvironmentManager.Instance.Ocean).WaveAmplitude.Set(waves); }
+            if (filming && Eye != null) { strayed = Vector3.Distance(Eye.transform.position, placed); Aim(Eye); FtdEnvironmentManager.Instance.TimeOfDay = 10.5f; ((BrilliantSkies.Environments.Oceans.Ocean)FtdEnvironmentManager.Instance.Ocean).WaveAmplitude.Set(waves); if (tall.x > 0f) { var o = (BrilliantSkies.Environments.Oceans.Ocean)FtdEnvironmentManager.Instance.Ocean; o.WaveFrequency.Set(tall.x); o.WaveChop.Set(tall.y); } BrilliantSkies.PlayerProfiles.ProfileManager.Instance.GetModule<BrilliantSkies.PlayerProfiles.MEnvironmentOptions>().WaveFactor = 1f; } // the player's own factor would make the scenes differ
+        }
+        private Vector2 tall; private float ride = -1f; // frequency and chop; height of the eye above the wave under it
+
+        /// <summary>Waves far higher than a ship, from an eye close to the water and from on board: with the fog bank as it should be, as it was, and in the plain game.</summary>
+        private IEnumerator Giants(float nose, float beam)
+        {
+            var host = Host().GetType(); void Flat(bool on) => host.GetField("Flat", Any).SetValue(null, on);
+            foreach (var (label, freq, chop, height) in new[] { ("steep", 1f, 2f, 9f), ("gentle", 0.2f, 3f, 9f) })
+            {
+                Weather(1f); tall = new Vector2(freq, chop); waves = height; speed = 9f; ride = 2f; offset = new Vector3(beam + 42f, 0f, nose + 25f); look = new Vector3(0f, 0f, 0f); SetMod(true); yield return new WaitForSecondsRealtime(6f);
+                for (int i = 0; i < 4; i++)
+                {
+                    offset = i % 2 == 0 ? new Vector3(beam + 42f, 0f, nose + 25f) : new Vector3(-beam - 16f, 0f, nose * 0.3f); look = i % 2 == 0 ? new Vector3(0f, 2f, 0f) : new Vector3(-beam - 6f, 3f, nose + 60f); yield return new WaitForSecondsRealtime(1.2f);
+                    Shoot($"{label}-low{i}"); Flat(true); yield return null; yield return null; yield return null; Shoot($"{label}-low{i}-was"); Flat(false); yield return null;
+                }
+                ride = -1f; offset = new Vector3(0f, 15f, -nose * 0.7f); look = new Vector3(0f, 5f, nose); for (int i = 0; i < 3; i++) { yield return new WaitForSecondsRealtime(1.1f); Shoot($"{label}-aboard{i}"); }
+                offset = new Vector3(beam + 17f, 9f, nose * 0.1f); look = new Vector3(0f, 2f, nose * 0.4f); for (int i = 0; i < 4; i++) { yield return new WaitForSecondsRealtime(1f); Shoot($"{label}-side{i}"); }
+                offset = new Vector3(60f, 45f, nose + 60f); look = Vector3.zero; yield return new WaitForSecondsRealtime(1f); Shoot($"{label}-high");
+                ride = 2f; offset = new Vector3(beam + 42f, 0f, nose + 25f); look = new Vector3(0f, 2f, 0f); yield return new WaitForSecondsRealtime(0.6f); Shoot($"{label}-last"); SetMod(false); yield return null; yield return null; yield return null; Shoot($"{label}-last-stock"); yield return new WaitForSecondsRealtime(1f);
+            }
         }
 
         private void FixedUpdate()
@@ -228,10 +250,10 @@ namespace FtdWaterRealismProbe
         private void Stats(string name)
         {
             var w = FtdEnvironmentManager.Instance.GetCurrentWaveSettings(); var h = Host();
-            if (name.EndsWith("off")) Say($"waves freq={w.frequency} chop={w.chop} smooth={w.Smooth} speed={w.speed} octaves={w.VertComplexity} opposing={w.opposingWaves} dir={w.direction} time={w.Time} sun={RenderSettings.sun?.color}*{RenderSettings.sun?.intensity} dir={RenderSettings.sun?.transform.forward} ambient={RenderSettings.ambientMode} {RenderSettings.ambientSkyColor}*{RenderSettings.ambientIntensity}");
+            if (name.EndsWith("off") || name.EndsWith("last")) Say($"waves freq={w.frequency} chop={w.chop} smooth={w.Smooth} speed={w.speed} octaves={w.VertComplexity} opposing={w.opposingWaves} dir={w.direction} time={w.Time} sun={RenderSettings.sun?.color}*{RenderSettings.sun?.intensity} dir={RenderSettings.sun?.transform.forward} ambient={RenderSettings.ambientMode} {RenderSettings.ambientSkyColor}*{RenderSettings.ambientIntensity}");
             // Volume and drops are those of the previous picture: the render thread fills them in after being asked.
             Say($"{name}: {Read("Status")} main={Read("MainMs"):F3} render thread={Read("RenderMs"):F3} gpu={Read("GpuMs"):F3} deck view={Read("ViewMs"):F2} craft={Read("ActiveCrafts")} amp={w.Amplitude:F1} y={ship.myTransform.position.y:F1} speed={ship.VelocityVector.magnitude:F1}" +
-                (h == null ? "" : $" deck={Pull<float>(h, "DeckVolume"):F0}m3 drops={Pull<int>(h, "Drops")} deck photo {Pull<string>(h, "DeckSeen")} | {Pull<string>(h, "Timings")}") + $" | frame shifts={originMoves} rendered={rendered}");
+                (h == null ? "" : $" deck={Pull<float>(h, "DeckVolume"):F0}m3 drops={Pull<int>(h, "Drops")} deck photo {Pull<string>(h, "DeckSeen")} | {Pull<string>(h, "Timings")}") + $" | frame shifts={originMoves} rendered={rendered} | fog {RenderSettings.fogDensity:F4}, camera {strayed:F0} m away before LateUpdate");
             if (h != null) { h.GetType().GetMethod("Measure").Invoke(h, null); h.GetType().GetProperty("Timing").SetValue(h, true); }
             originMoves = 0;
         }
@@ -444,6 +466,7 @@ namespace FtdWaterRealismProbe
             var bow = new Vector3(22f, 7f, nose + 20f);
             if (TimingOnly) { Weather(1f); speed = 15f; waves = 3f; SetMod(true); yield return Times(bow, new Vector3(0f, 1f, nose - 8f), -1, -1, -1, -1, -1, -1); yield break; }
             if (AtLand) { yield return Shore(); yield break; }
+            if (Tall) { yield return Giants(nose, beam); yield break; }
             if (Rooms)
             {
                 // Inside the hull, just above the sea and just below it, in a calm and in a swell that the ship drives through.
@@ -459,7 +482,7 @@ namespace FtdWaterRealismProbe
                     {
                         if (!Board(up)) continue; for (int i = 0; i < 4; i++) { yield return new WaitForSecondsRealtime(0.8f); Note($"{state}-{at}{i}"); }
                     }
-                    SetMod(false); yield return new WaitForSecondsRealtime(1f); Note($"{state}-low-stock"); room = null;
+                    SetMod(false); yield return new WaitForSecondsRealtime(1f); Note($"{state}-low-stock"); room = null; yield return new WaitForSecondsRealtime(0.5f); Shoot($"{state}-9-outside-stock");
                     if (state != "breach") continue;
                     // With the deck gone as well, from above: under way, and then stopped.
                     SetMod(true); Strip(-51, -30); offset = new Vector3(4f, 30f, -46f); look = new Vector3(0f, 0f, -40f); speed = 14f; waves = 2f; for (int i = 0; i < 3; i++) { yield return new WaitForSecondsRealtime(2f); Shoot($"breach-above{i}"); }

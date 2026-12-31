@@ -69,6 +69,8 @@ namespace FtdWaterRealism.Gpu
         /// <summary>Height of the land above calm water, in a square map that repeats: the world cell x lies at x mod LandCells. A new version is sent to the GPU.</summary>
         public float[]? Land; public int LandCells, LandVersion; public float LandX, LandZ, LandSize;
         public System.IntPtr SkyCube;  // the game's sky, when it changed
+        /// <summary>A texture (R32F, as large as the picture) to fill with the depths of all that is solid and of the sea, or zero.</summary>
+        public System.IntPtr Depths;
         public readonly CraftBody?[] Crafts = new CraftBody?[WaterGpu.MaxCrafts];
         public readonly Pose[] Poses = new Pose[WaterGpu.MaxCrafts];
         /// <summary>Metres per second according to the game's physics, or NaN when unknown.</summary>

@@ -22,7 +22,7 @@ unsafe
     var waves = new WaveField(hash); var sea = new WaveState { Amplitude = amp, Frequency = float.Parse(Opt("freq", "1")), Chop = float.Parse(Opt("chop", "2")), Smooth = float.Parse(Opt("smooth", "2")), Speed = float.Parse(Opt("rate", "0.3")), Octaves = int.Parse(Opt("octaves", "2")), Cos = float.Parse(Opt("cos", "0")), Sin = MathF.Sqrt(1 - MathF.Pow(float.Parse(Opt("cos", "0")), 2)), Scale = 1f, Time = 11f };
     var options = new WaterOptions { Grid = int.Parse(Opt("grid", "512")), Drops = int.Parse(Opt("drops", "65536")), DeckCells = int.Parse(Opt("deck", "400000")) }; float lift = float.Parse(Opt("lift", "0")); // metres the ship is held above the water
     var water = new WaterGpu(g, options, Code, table); water.Clock.Enabled = true;
-    var map = Opt("map", "") is { Length: > 0 } file ? Load(file) : Ship(20, 120, 4f, 10);
+    var map = Opt("map", "") is { Length: > 0 } file ? Load(file) : Ship(int.Parse(Opt("beam", "20")), int.Parse(Opt("length", "120")), 4f, 10); float list = float.Parse(Opt("list", "0")) / 57.3f, tilt = 0f; // list=6: from the start the ship heels over by 6 degrees more every second, up to 25, and rights itself again
     var body = new CraftBody(g, map, options.DeckCells);
     Console.WriteLine($"map {map.Width}x{map.Length}, deck grid {map.Width * (int)(map.Size / 0.25f)}..., edges {map.Edges.Length}");
 
@@ -47,22 +47,26 @@ unsafe
 
     void Move()
     {
-        time += dt; sea.Time += dt; pos.Z += speed * dt;
+        time += dt; sea.Time += dt; pos.Z += speed * dt; if (list != 0) tilt = 0.44f * MathF.Sin(time * list / 0.44f);
         // Float on the mean of what lies under the hull, with lag, as a heavy ship does.
         float y = 0, py = 0, ry = 0, pw = 0, rw = 0; for (int i = -4; i <= 4; i++) for (int k = -1; k <= 1; k++) { float a = i / 4f * half, b = k * beam, h = waves.Height(sea, pos.X + b, pos.Z + a); y += h / 27; py += h * a; pw += a * a; ry += h * b; rw += b * b; }
         float wantPitch = MathF.Atan(py / pw), wantRoll = MathF.Atan(ry / rw) * 0.6f;
         heaveV += ((y - heave) * 2.2f - heaveV * 1.0f) * dt; heave += heaveV * dt; pitchV += ((wantPitch - pitch) * 2.0f - pitchV * 0.8f) * dt; pitch += pitchV * dt; rollV += ((wantRoll - roll) * 1.4f - rollV * 0.8f) * dt; roll += rollV * dt;
-        var q = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, roll); Vector3 r = Vector3.Transform(Vector3.UnitX, q), u = Vector3.Transform(Vector3.UnitY, q), f = Vector3.Transform(Vector3.UnitZ, q);
+        var q = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -pitch) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, roll + tilt); Vector3 r = Vector3.Transform(Vector3.UnitX, q), u = Vector3.Transform(Vector3.UnitY, q), f = Vector3.Transform(Vector3.UnitZ, q);
         pose = new Pose { Px = pos.X, Py = heave + lift, Pz = pos.Z, Rx = r.X, Ry = r.Y, Rz = r.Z, Ux = u.X, Uy = u.Y, Uz = u.Z, Fx = f.X, Fy = f.Y, Fz = f.Z };
     }
 
     (Vector3 eye, Vector3 at, float fov) View(string v)
     {
         Vector3 P(float x, float y, float z) => new(pose.WorldX(x, y, z), pose.WorldY(x, y, z), pose.WorldZ(x, y, z)); float L = map.Length * map.Size * 0.5f; var b = new Vector3(pos.X, 0, pos.Z);
+        Vector3 Dry(Vector3 e) { e.Y = MathF.Max(e.Y, waves.Height(sea, e.X, e.Z) + 1.5f); return e; } // never under water
+        // Cameras that ride on the waves: so high above the water they stand on, looking at the water some way off. For seas as high as houses.
+        Vector3 Sea(float x, float z, float up) => new(b.X + x, waves.Height(sea, b.X + x, b.Z + z) + up, b.Z + z);
         return v switch
         {
+            "face" => (Sea(70, 60, 7), Sea(70, 110, 4), 60), "face2" => (Sea(-60, 20, 5), Sea(-110, 40, 3), 60), "slope" => (Sea(60, -20, 9), Sea(75, 5, 0), 60), "aboard" => (P(-16, 20, -30), P(4, 3, 18), 60), "abeam" => (P(38, 12, 24), P(0, 2, 4), 60), "fall" => (Dry(P(24, 1, 26)), P(9, 1, 12), 55), "fall2" => (Dry(P(-26, 5, -8)), P(-9, 0, 6), 55), "fall3" => (Dry(P(-17, 0, 14)), P(-9, -1, 24), 60), "stern" => (Dry(P(-14, 3, -L - 16)), P(0, 1, -L), 55),
             "bow" => (b + new Vector3(26, 9, L + 22), P(0, 3, L * 0.55f), 50), "deck" => (P(-2, 13, L * 0.05f), P(0, 2, L * 0.8f), 60), "side" => (b + new Vector3(45, 6, L * 0.55f), P(0, 2, L * 0.4f), 50),
-            "above" => (P(0, 70, 5), P(0, 0, 6), 60), "high" => (b + new Vector3(70, 75, 95), b + new Vector3(12, 0, 5), 60), "map" => (b + new Vector3(0, 230, -1), b, 60), "under" => (P(24, 3, 30), P(-2, 8, 2), 70), "skim" => (P(-17, 7, -22), P(-9, 1, 34), 48), "skim2" => (P(17, 7, -22), P(9, 1, 34), 48), "patch" => (b + new Vector3(75, 48, 20), b + new Vector3(80, 0, 62), 60), "shore" => (rockAt + new Vector3(38, 9, -40), rockAt + new Vector3(4, 3, 0), 55), "rock" => (rockAt + new Vector3(12, 7, -52), rockAt + new Vector3(4, 4, 0), 50), "lee" => (rockAt + new Vector3(-50, 14, 40), rockAt, 60), "chart" => (rockAt + new Vector3(0, 95, -1), rockAt, 60), "wake" => (b + new Vector3(30, 28, -L - 35), P(0, 0, 0), 55), "close" => (P(-6f, 9f, L * 0.55f), P(5f, 3, L * 0.85f), 60), "sea" => (b + new Vector3(60, 7, 40), b + new Vector3(200, 0, 260), 60), _ => (b + new Vector3(18, 5, L * 0.8f), P(8, 2, L * 0.55f), 50)
+            "above" => (P(0, 70, 5), P(0, 0, 6), 60), "wreck" => (b + new Vector3(44, 34, -L * 0.75f), b + new Vector3(2, -2, 4), 52), "near" => (b + new Vector3(26, 17, -16), b + new Vector3(2, -2, 12), 55), "high" => (b + new Vector3(70, 75, 95), b + new Vector3(12, 0, 5), 60), "map" => (b + new Vector3(0, 230, -1), b, 60), "under" => (P(24, 3, 30), P(-2, 8, 2), 70), "skim" => (P(-17, 7, -22), P(-9, 1, 34), 48), "skim2" => (P(17, 7, -22), P(9, 1, 34), 48), "patch" => (b + new Vector3(75, 48, 20), b + new Vector3(80, 0, 62), 60), "shore" => (rockAt + new Vector3(38, 9, -40), rockAt + new Vector3(4, 3, 0), 55), "rock" => (rockAt + new Vector3(12, 7, -52), rockAt + new Vector3(4, 4, 0), 50), "lee" => (rockAt + new Vector3(-50, 14, 40), rockAt, 60), "chart" => (rockAt + new Vector3(0, 95, -1), rockAt, 60), "wake" => (b + new Vector3(30, 28, -L - 35), P(0, 0, 0), 55), "close" => (P(-6f, 9f, L * 0.55f), P(5f, 3, L * 0.85f), 60), "sea" => (b + new Vector3(60, 7, 40), b + new Vector3(200, 0, 260), 60), _ => (b + new Vector3(18, 5, L * 0.8f), P(8, 2, L * 0.55f), 50)
         };
     }
 
@@ -95,10 +99,19 @@ unsafe
     int frames = (int)(seconds * 60); var clock = System.Diagnostics.Stopwatch.StartNew(); double peak = 0;
     var jump = Opt("jump", "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(float.Parse).ToArray(); // jump=2/50/40: after 2 seconds the ship is suddenly 50 m to starboard and 40 m ahead, as when the game moves it
     float slide = float.Parse(Opt("slide", "0")); // metres per second to starboard
+    var rise = Opt("rise", "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(float.Parse).ToArray(); // the same upwards, as when a ship comes up through a wave
+    // sink=3/0.6/-4: after 3 seconds the ship goes down at 0.6 m/s until it is held 4 m lower. wreck=0.8: every 0.8 seconds it loses a few blocks and gets a new hull, as when it breaks up.
+    var sink = Opt("sink", "").Split('/', StringSplitOptions.RemoveEmptyEntries).Select(float.Parse).ToArray(); float wreck = float.Parse(Opt("wreck", "0")); var dice = new Random(5); var top0 = map.Top.ToArray(); var low0 = map.Bottom.ToArray();
     for (int i = 0; i < frames; i++)
     {
         if (jump.Length == 3 && i == (int)(jump[0] * 60)) { pos.X += jump[1]; pos.Z += jump[2]; }
-        pos.X += slide * dt;
+        pos.X += slide * dt; if (sink.Length == 3 && i > sink[0] * 60) lift = MathF.Max(lift - sink[1] * dt, sink[2]);
+        if (rise.Length == 3 && i > rise[0] * 60) lift = MathF.Min(lift + rise[1] * dt, rise[2]);
+        if (wreck > 0 && i % (int)(wreck * 60) == 30)
+        {
+            for (int k = 0; k < 5; k++) { int cx = dice.Next(map.Width), cz = dice.Next(map.Length), r = dice.Next(1, 8); for (int z = Math.Max(cz - r, 0); z <= Math.Min(cz + r, map.Length - 1); z++) for (int x = Math.Max(cx - r, 0); x <= Math.Min(cx + r, map.Width - 1); x++) { int at = z * map.Width + x; if (top0[at] <= DeckMap.Empty || dice.Next(3) == 0) continue; if (dice.Next(3) == 0) { top0[at] = DeckMap.Empty; low0[at] = 0; } else top0[at] = MathF.Max(top0[at] - dice.Next(1, 6), low0[at] + 1); } }
+            map = new DeckMap(map.Width, map.Length, map.Size, map.OriginX, map.OriginZ, top0, low0); var old = body; body = new CraftBody(g, map, options.DeckCells); body.Inherit(old); // the same ship, as in the game
+        }
         Move(); bool last = i >= frames - 40; Frame(views[i % views.Length], true, last && !cpu || i % 30 == 0); g.Flush();
         if (i % 60 == 59) { double v = Volume(); peak = Math.Max(peak, v); if (i % 180 == 179) Console.WriteLine($"{time,5:F1}s heave {heave,5:F2} pitch {pitch * 57.3f,5:F1} on deck {v,6:F0} m3 drops {BitConverter.ToInt32(g.ReadBack(water.Counters, 4), 20)}+{BitConverter.ToInt32(g.ReadBack(water.Counters, 4), 36)} {Range()}"); }
     }
@@ -115,7 +128,9 @@ unsafe
     return 0;
 
     double Volume() { var b = g.ReadBack(WaterGpu.DeckOf(body), 16); double v = 0; for (int i = 0; i < b.Length; i += 16) v += BitConverter.ToSingle(b, i); float c = map.Size / body.Fine; return v * c * c; }
-    string Range() { var b = g.ReadBack(water.Around, 8); float lo = 9, hi = -9, white = 0; for (int i = 0; i < b.Length; i += 8) { float h = (float)BitConverter.ToHalf(b, i); white += (float)BitConverter.ToHalf(b, i + 6) * 8 / b.Length; lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); } return $"ship waves {lo:F2}..{hi:F2} m, foam {white:F2}"; }
+    string Range() { var b = g.ReadBack(water.Around, 8); float lo = 9, hi = -9, white = 0; for (int i = 0; i < b.Length; i += 8) { float h = (float)BitConverter.ToHalf(b, i); white += (float)BitConverter.ToHalf(b, i + 6) * 8 / b.Length; lo = MathF.Min(lo, h); hi = MathF.Max(hi, h); } return $"ship waves {lo:F2}..{hi:F2} m, foam {white:F2}, white on deck {Deck():F2}"; }
+    // How white the water on deck is, on average over the wet part.
+    double Deck() { var b = g.ReadBack(WaterGpu.DeckOf(body), 16); double v = 0, n = 0; for (int i = 0; i < b.Length; i += 16) if (BitConverter.ToSingle(b, i) > 0.01f) { v += BitConverter.ToSingle(b, i + 12); n++; } return n > 0 ? v / n : 0; }
 }
 
 // A cube of RGBA8 faces, in Direct3D's order, as the 256 x 128 map that reflections use. In light, not gamma.

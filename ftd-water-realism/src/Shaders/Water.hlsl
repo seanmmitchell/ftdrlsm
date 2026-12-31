@@ -12,7 +12,7 @@ Texture2D<float4> Foam : register(t5);
 Texture2D<float4> Sky : register(t6);
 Texture2D<float4> Deck : register(t7), Face : register(t13);
 Texture2D<float> Bed : register(t8);
-Texture2D<float> Waves : register(t14);       // wave height at every vertex of the sea mesh
+Texture2D<float2> Waves : register(t14);      // wave height at every vertex of the sea mesh, and metres to the nearest ridge
 Texture2D<float2> Wet : register(t9);
 StructuredBuffer<Drop> Drops : register(t10);
 StructuredBuffer<uint> Alive : register(t11);
@@ -27,7 +27,8 @@ float3 SkyAt(float3 d, float level) { return Sky.SampleLevel(Wrap, float2(atan2(
 float3 ScenePoint(float2 pixel, float depth) { float4 q = mul(InvViewProj, float4(pixel * Screen.zw * float2(2, -2) + float2(-1, 1), depth, 1)); return q.xyz / q.w; }
 float3 Encode(float3 c) { c = c / (1 + 0.18 * max(c - 0.7, 0)); return Sun.w > 0.5 ? pow(max(c, 0), 1 / 2.2) : c; }
 float3 SceneAt(float2 pixel) { float3 c = Scene.Load(int3(pixel, 0)).rgb; return Sun.w > 0.5 ? pow(max(c, 0), 2.2) : c; }
-float3 Fogged(float3 c, float3 p) { float d = distance(p, Eye.xyz); float k = d * abs(Fog.w); return lerp(Fog.rgb, c, exp(-(Fog.w < 0 ? k * k : k))); } // negative density: squared fog
+// Like the game's own fog on solid things it goes by the depth of the view, so that its fog bank adds the right rest (see SeenDepth).
+float3 Fogged(float3 c, float3 p) { float d = SunLight.w > 0 ? distance(p, Eye.xyz) : dot(ViewProj[3], float4(p, 1)); float k = d * abs(Fog.w); return lerp(Fog.rgb, c, exp(-(Fog.w < 0 ? k * k : k))); } // negative density: squared fog
 float Dither(float2 p) { return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715)))); }
 
 // March the reflected ray through the picture we already have. Only near a hull, elsewhere there is only sky to hit.
@@ -55,21 +56,47 @@ float4 Mirrored(float3 p, float3 r, float2 pixel)
     return 0;
 }
 
-struct Surface { float3 p; float2 slope, lens; /* lens: the slope that bends what is seen through it */ float rough, foam, lift, depth, cover; float2 foamUv; };
+struct Surface { float3 p, n; float2 lens; /* the slope that bends what is seen through it */ float rough, foam, lift, depth, cover; };
+
+// How patterns lie on the water. Laid on from straight above they would run down a steep face like wet paint. There they
+// are laid on from the side as well: moving the pattern by the height of the water spreads it evenly along the slope, and
+// it rides forward with the wave as the water of a real one does. There are three ways to lay it: from above, along x and along z.
+static float2 LayUv[3], LayDx[3], LayDy[3]; static float LayPart[3], LayGain;
+void LayFlat(float2 uv) { LayUv[0] = uv; LayDx[0] = ddx(uv); LayDy[0] = ddy(uv); LayPart[0] = LayGain = 1; LayPart[1] = LayPart[2] = 0; LayUv[1] = LayUv[2] = LayDx[1] = LayDx[2] = LayDy[1] = LayDy[2] = 0; }
+void LayOn(float2 xz, float height, float2 slope)
+{
+    float steep = length(slope), on = smoothstep(0.30, 0.75, steep); float2 e = slope / max(steep, 1e-4); e *= e; e *= e; e /= e.x + e.y + 1e-6;
+    float3 part = max(float3(1 - on, on * e) - 0.04, 0); part /= dot(part, 1); LayGain = 1 / length(part); // where two are mixed they would cancel out in part
+    float2 dx = ddx(xz), dy = ddy(xz); height *= 0.6; float hx = ddx(height), hy = ddy(height); // 1 + 0.6 s is close to the true length sqrt(1 + s * s)
+    [unroll] for (int k = 0; k < 3; k++) { float2 way = k == 0 ? 0 : k == 1 ? float2(slope.x < 0 ? -1 : 1, 0) : float2(0, slope.y < 0 ? -1 : 1); LayUv[k] = xz + way * height; LayDx[k] = dx + way * hx; LayDy[k] = dy + way * hy; LayPart[k] = part[k]; }
+}
+float4 Laid(Texture2D<float4> t, float2x2 m, float2 shift)
+{
+    float4 o = 0; [unroll] for (int k = 0; k < 3; k++) [branch] if (LayPart[k] > 0) o += LayPart[k] * t.SampleGrad(Tile, mul(m, LayUv[k]) + shift, mul(m, LayDx[k]), mul(m, LayDy[k]));
+    return o;
+}
+float2x2 Turned(float c, float s, float size) { return float2x2(c, s, -s, c) / size; }
+float4 LaidFoam(float2x2 m, float2 shift) { return 0.45 + (Laid(Foam, m, shift) - 0.45) * min(LayGain, 1.3); }
+// Ripples stand on the slope of the wave, not on the horizon: on a steep face they tilt it just as much as on flat water.
+float3 Tilt(float2 slope, float2 ripple)
+{
+    float s = length(slope); float2 e = s > 1e-4 ? slope / s : float2(1, 0); float3 n = float3(-slope.x, 1, -slope.y), up = float3(e.x, s, e.y); float k = 1 / sqrt(1 + s * s);
+    return normalize((n - up * dot(ripple, e)) * k - float3(-e.y, 0, e.x) * dot(ripple, float2(-e.y, e.x)));
+}
 
 // Foam. Fresh whitewater is thick and lumpy. As it ages it opens into a net of torn strands: density moves a threshold
 // through the pattern, so foam comes apart instead of fading.
 float2 Turn(float2 p, float c, float s) { return float2(p.x * c + p.y * s, p.y * c - p.x * s); }
 float3 Foamed(float3 c, Surface w, float3 n, float3 v, float dist, float light)
 {
-    float far = saturate(dist / 260), close = 1 - saturate(dist / 60), d = saturate(w.foam * (0.70 + 0.62 * Foam.Sample(Tile, Turn(w.foamUv, 0.927, 0.375) / 43).g)), young = smoothstep(0.55, 1.05, d); // boiling water lets open patches through
+    float far = saturate(dist / 260), close = 1 - saturate(dist / 60), d = saturate(w.foam * (0.70 + 0.62 * LaidFoam(Turned(0.927, 0.375, 43), 0).g)), young = smoothstep(0.55, 1.05, d); // boiling water lets open patches through
     // Three sizes, each turned by another angle. Their repeats never line up, so no grid shows from above.
-    float4 a = Foam.Sample(Tile, w.foamUv / 14.3), b = Foam.Sample(Tile, Turn(w.foamUv, 0.788, 0.616) / 5.3 + 0.37), e = Foam.Sample(Tile, Turn(w.foamUv, 0.407, -0.914) / 1.9 + 0.11);
+    float2x2 wide = Turned(1, 0, 14.3), mid = Turned(0.788, 0.616, 5.3); float4 a = LaidFoam(wide, 0), b = LaidFoam(mid, 0.37), e = close > 0 ? LaidFoam(Turned(0.407, -0.914, 1.9), 0.11) : 0.5;
     float net = a.r * 0.52 + b.r * 0.33 + lerp(0.075, e.r * 0.15, close), heap = a.a * 0.34 + b.a * 0.38 + lerp(0.15, e.a * 0.28, close), pattern = lerp(net, heap * 0.75 + net * 0.25, young);
     // Fitted to how the pattern is spread: a density of 0.3 covers about a sixth of the water, 0.5 a third, 0.7 a half and 1 nearly all.
     float cut = lerp(0.94, 0.43, pow(d, 0.95)), soft = lerp(0.09, 0.17, far), body = smoothstep(cut - soft * 0.4, cut + soft, pattern), thick = saturate((pattern - cut) * 2.6);
     // Relief: does the pattern rise or fall towards the sun? Heaps get a bright and a dark side.
-    float2 toSun = normalize(Sun.xz + float2(1e-3, 0)) * 0.10; float4 a1 = Foam.Sample(Tile, (w.foamUv + toSun * 1.6) / 14.3), b1 = Foam.Sample(Tile, Turn(w.foamUv + toSun, 0.788, 0.616) / 5.3 + 0.37);
+    float2 toSun = normalize(Sun.xz + float2(1e-3, 0)) * 0.10; float4 a1 = LaidFoam(wide, mul(wide, toSun * 1.6)), b1 = LaidFoam(mid, mul(mid, toSun) + 0.37);
     float relief = lerp((a.r - a1.r) * 0.35 + (b.r - b1.r) * 0.35, (a.a - a1.a) * 1.3 + (b.a - b1.a) * 1.1, 0.25 + 0.75 * young) * (1 - far);
     // Light sinks into foam and comes out all round, so shadows are soft and the hollows blue rather than black.
     float sun = saturate(dot(n, Sun.xyz) * 0.80 + 0.10 + relief * 1.3), open = lerp(0.45 + 0.55 * thick, saturate((heap - 0.38) * 2.4 + relief * 0.8), 0.25 + 0.6 * young);
@@ -81,7 +108,7 @@ float3 Foamed(float3 c, Surface w, float3 n, float3 v, float dist, float light)
 float3 Shade(Surface w, float2 pixel, float sceneZ)
 {
     float3 v = Eye.xyz - w.p; float dist = length(v); v /= dist;
-    float3 n = normalize(float3(-w.slope.x, 1, -w.slope.y)); float facing = dot(n, v);
+    float3 n = w.n; float facing = dot(n, v);
     // Ripples that would face away are hidden behind others. Turn them back gradually: a hard limit shows as an edge.
     float nv = 0.5 * (facing + sqrt(facing * facing + 0.02)); n = normalize(n + v * (nv - facing)); nv = min(nv, 1);
 
@@ -121,7 +148,7 @@ float3 Shade(Surface w, float2 pixel, float sceneZ)
 
 // ---- open sea ----
 
-struct SeaV { float4 clip : SV_Position; float3 p : P; float4 s : S; /* slope and height of the game's wave, height of the ship's */ float3 u : U; /* where this water is at rest, strength of the wind chop */ };
+struct SeaV { float4 clip : SV_Position; float3 p : P; float4 s : S; /* slope and height of the game's wave, height of the ship's */ float4 u : U; /* where this water is at rest, strength of the wind chop, metres to the ridge of the wave */ };
 static const int SIDE = 128, ROW = SIDE + 3;
 static const float FINEST = 0.3;
 // Short waves are steeper on top of long ones and weaker in the troughs. Gusts leave patches of rougher and calmer water.
@@ -131,18 +158,18 @@ float Free(float2 xz) { float2 d = xz - Hull.xz, o = abs(float2(d.x * Berth.y - 
 // Nested square grids around the camera, each twice as coarse as the one inside it.
 float2 MeshCentre(float cell) { return floor(Eye.xz / (2 * cell)) * 2 * cell; }
 
-RWTexture2D<float> WavesOut : register(u0);
+RWTexture2D<float2> WavesOut : register(u0);
 //! cs_5_0 SeaWaves
 [numthreads(8, 8, 1)] void SeaWaves(uint3 id : SV_DispatchThreadID)
 {
     int level = (int)id.y / ROW; int2 g = int2(id.x, (int)id.y % ROW) - 1 - SIDE / 2; if ((int)id.x >= ROW || level > 0 && all(abs(g) < SIDE / 4 - 6)) return; // the finer grid covers the middle
 
-    float cell = FINEST * (1u << level); WavesOut[id.xy] = WaveRaw(MeshCentre(cell) + g * cell, Wave.w);
+    float cell = FINEST * (1u << level), crest, raw = WaveCrest(MeshCentre(cell) + g * cell, Wave.w, crest); WavesOut[id.xy] = float2(raw, min(crest, 1000));
 }
 
 // Parts of a hull that the sea does not reach: one bit per layer of blocks, from the lowest one up. Then a second bit for
 // each: in a dry part it means a roof overhead, elsewhere water with walls around it, as in a flooded hull. See Enclosure.cs.
-struct HullAt { float4 right, up, ahead, map, size; /* z of the first: 1 while the eye is in a room */ };
+struct HullAt { float4 right, up, ahead, map, size; /* z of the first: 1 while the eye is in a room, w: deck cells per block */ };
 cbuffer Hulls : register(b3) { HullAt Ship[4]; };
 Texture2D<uint4> Inside : register(t16), Inside1 : register(t17), Inside2 : register(t18), Inside3 : register(t19);
 bool Layer(uint2 bits, float height) { int k = (int)floor(height); return k >= 0 && k < 64 && ((k < 32 ? bits.x >> k : bits.y >> (k - 32)) & 1); }
@@ -152,6 +179,16 @@ bool Holds(Texture2D<uint4> inside, HullAt s, float3 p, int part)
     [branch] if (any(m < 0) || any(m >= s.size.xy)) return false; uint4 b = inside.Load(int3(m, 0)); return Layer(part == 0 ? b.xy : part == 1 ? b.xy & b.zw : b.zw & ~b.xy, dot(p, s.up.xyz) - s.map.w); // dry, dry and roofed, walled water
 }
 bool Held(float3 p, int part) { return Holds(Inside, Ship[0], p, part) || Holds(Inside1, Ship[1], p, part) || Holds(Inside2, Ship[2], p, part) || Holds(Inside3, Ship[3], p, part); }
+// Over a deck, only the water of the deck solver is drawn: the sea sheet would cut through everything that stands on it, at
+// a height of its own. It is left out up to DEEP metres above the deck, and before that the deck's water has risen to it (DeckVertex).
+Texture2D<float> Floor0 : register(t20), Floor1 : register(t21), Floor2 : register(t22), Floor3 : register(t23);
+bool Aboard(Texture2D<float> deck, Texture2D<uint4> inside, HullAt s, float3 p)
+{
+    [branch] if (s.size.x <= 0 || s.size.w <= 0 || s.up.y < 0.3) return false; float3 l = p - float3(s.right.w, s.up.w, s.ahead.w); l = float3(dot(l, s.right.xyz), dot(l, s.up.xyz), dot(l, s.ahead.xyz));
+    float2 m = (l.xz - s.map.xy) / s.map.z + 0.5; [branch] if (any(m < 0) || any(m >= s.size.xy)) return false;
+    float bed = deck.Load(int3(m * s.size.w, 0)); return bed > EMPTY && l.y > bed - 0.3 && l.y < bed + DEEP && !Holds(inside, s, p, 2);
+}
+bool Decked(float3 p) { return Aboard(Floor0, Inside, Ship[0], p) || Aboard(Floor1, Inside1, Ship[1], p) || Aboard(Floor2, Inside2, Ship[2], p) || Aboard(Floor3, Inside3, Ship[3], p); }
 // Foam that the hull's own walls stir up belongs outside. Water that has run into the hull lies dark and nearly still. The edge is ragged.
 float Settled(float foam, float3 p) { float2 j = (Foam.SampleLevel(Tile, p.xz / 9, 1).gb - 0.5) * 2; [branch] if (foam > 0.02 && Held(p + float3(j.x, 0, j.y), 2)) foam *= 0.1; return foam; }
 
@@ -164,44 +201,61 @@ SeaV SeaVertex(uint id : SV_VertexID, uint row : SV_InstanceID)
     float slide = saturate((max(away.x, away.y) - 0.72) / 0.22); int2 odd = g & 1; p -= odd * slide * cell;
     SeaV o; float2 inner = floor(Eye.xz / cell) * cell;
     if (level > 0 && all(abs(p - inner) < SIDE / 4 * cell - cell * 0.25)) { o.clip = asfloat(0x7fc00000); o.p = 0; o.s = 0; o.u = 0; return o; }
-    int2 a = g + SIDE / 2 + 1 + int2(0, level * ROW), b = a - odd; float3 A = float3(Waves[a], Waves[a + int2(1, 0)] - Waves[a - int2(1, 0)], Waves[a + int2(0, 1)] - Waves[a - int2(0, 1)]);
-    if (slide > 0 && any(odd)) A = lerp(A, float3(Waves[b], Waves[b + int2(1, 0)] - Waves[b - int2(1, 0)], Waves[b + int2(0, 1)] - Waves[b - int2(0, 1)]), slide);
+    int2 a = g + SIDE / 2 + 1 + int2(0, level * ROW), b = a - odd; float4 A = float4(Waves[a].x, Waves[a + int2(1, 0)].x - Waves[a - int2(1, 0)].x, Waves[a + int2(0, 1)].x - Waves[a - int2(0, 1)].x, Waves[a].y);
+    if (slide > 0 && any(odd)) A = lerp(A, float4(Waves[b].x, Waves[b + int2(1, 0)].x - Waves[b - int2(1, 0)].x, Waves[b + int2(0, 1)].x - Waves[b - int2(0, 1)].x, Waves[b].y), slide);
     float fade = WaveFade(p), grid = GridFade(p); float4 near = grid > 0 ? Around.SampleLevel(Wrap, GridUv(p), 0) * grid : 0; float ship = near.x, chop = Chop(p, A.x), open = Free(p), wide = log2(cell * (1 + slide));
     float3 move = Move.SampleLevel(Wrap, p / PATCH_A, max(wide + 2.1, 0)).xyz * chop * open; // each grid shows only waves that it can carry
     // Whitewater stands up from the surface in heaps.
     float white = saturate(near.w * 1.6 - 0.7); if (white > 0 && level < 5 && !Held(float3(p.x, SeaLevelAt(p) + A.x * fade + ship, p.y), 2)) move.y += white * open * 0.55 * (Foam.SampleLevel(Wrap, p / 14.3, max(wide + 5.6, 0)).a - 0.35);
-    o.u = float3(p, chop); o.p = float3(p.x, SeaLevelAt(p) + A.x * fade + ship, p.y) + move; o.s = float4(A.yz * fade / (2 * cell), A.x, ship); o.clip = mul(ViewProj, float4(o.p, 1));
+    o.u = float4(p, chop, A.w); o.p = float3(p.x, SeaLevelAt(p) + A.x * fade + ship, p.y) + move; o.s = float4(A.yz * fade / (2 * cell), A.x, ship); o.clip = mul(ViewProj, float4(o.p, 1));
     return o;
 }
 
 
+// A pattern drawn out along the slope, for the two ways that follow it.
+float Laid1(int k)
+{
+    float2x2 m = k == 1 ? float2x2(1 / 67.0, 0, 0, 1 / 14.0) : float2x2(0, 1 / 67.0, 1 / 14.0, 0); float2 uv = mul(m, LayUv[k]), dx = mul(m, LayDx[k]), dy = mul(m, LayDy[k]);
+    [branch] if (LayPart[k] <= 0) return 0; return LayPart[k] * (0.5 * Foam.SampleGrad(Tile, uv, dx, dy).g + 0.5 * Foam.SampleGrad(Tile, uv * 3.3 + 0.3, dx * 3.3, dy * 3.3).g);
+}
+
+// The ripples of the open sea on a slope of the game's waves. The w of what it returns is how far the wind chop folds over.
+float4 Rippled(inout Surface w, float2 xz, float2 slope, float chop)
+{
+    LayOn(xz, w.p.y, slope);
+    float4 a = Laid(RippleA, Turned(1, 0, PATCH_A), 0), b = Laid(RippleB, Turned(1, 0, PATCH_B), 0), a2 = Laid(RippleA, float2x2(0, 1, 1, 0) / 173, 0.31), b2 = Laid(RippleB, Turned(0.6, 0.8, 2.7), 0);
+    w.rough = max(chop * chop * (a.z - dot(a.xy, a.xy) + 0.72 * (b.z - dot(b.xy, b.xy)) + 0.2 * (b2.z - dot(b2.xy, b2.xy))) + 0.2 * (a2.z - dot(a2.xy, a2.xy)), 0) + 0.0005; // before the next line, or it falls to nothing and glitters
+    a.xy *= LayGain; b.xy *= LayGain; a2.xy *= LayGain; b2.xy *= LayGain;
+    w.n = Tilt(slope, chop * (a.xy + b.xy * 0.85 + Turn(b2.xy, 0.6, -0.8) * 0.45) + a2.yx * 0.45);
+    w.lens = slope + chop * a.xy * 0.8; w.lens /= max(1, length(w.lens) / 1.2); // the finest ripples would only grind what lies below into dots
+    return a;
+}
+
 //! ps_5_0 SeaPixel
 float4 SeaPixel(SeaV i) : SV_Target
 {
-    if (Held(i.p + normalize(Eye.xyz - i.p) * 0.05, 0)) discard; // dry inside. Right at a wall, the side of the eye counts
-    float3 dry = mul((float3x3)DryTurn, i.p - DryPos.xyz); if (all(abs(dry) < DrySize.xyz)) discard;
+    if (Held(i.p + normalize(Eye.xyz - i.p) * 0.05, 0) || Decked(i.p)) discard; // dry inside. Right at a wall, the side of the eye counts
+    float3 dry = mul((float3x3)DryTurn, i.p - DryPos.xyz); if (all(abs(dry) < DrySize.xyz) && (DrySize.w <= 0 || Held(i.p, 2))) discard; // pumped dry. The box is wider than the hull, so where the hull is known only the water within its walls goes
     float2 xz = i.u.xy; float dist = distance(i.p, Eye.xyz), chop = i.u.z;
-    float4 a = RippleA.Sample(Tile, xz / PATCH_A), b = RippleB.Sample(Tile, xz / PATCH_B), a2 = RippleA.Sample(Tile, xz.yx / 173 + 0.31), b2 = RippleB.Sample(Tile, Turn(xz, 0.6, 0.8) / 2.7);
-    Surface w; w.p = i.p; float grid = GridFade(xz); float4 near = grid > 0 ? Around.Sample(Tile, GridUv(xz)) * grid : 0;
-    w.slope = i.s.xy + near.yz + chop * (a.xy + b.xy * 0.85 + Turn(b2.xy, 0.6, -0.8) * 0.45) + a2.yx * 0.45;
-    w.lens = i.s.xy + near.yz + chop * a.xy * 0.8; // the finest ripples would only grind what lies below into dots
-    w.rough = max(chop * chop * (a.z - dot(a.xy, a.xy) + 0.72 * (b.z - dot(b.xy, b.xy)) + 0.2 * (b2.z - dot(b2.xy, b2.xy))) + 0.2 * (a2.z - dot(a2.xy, a2.xy)), 0) + 0.0005;
-    float amp = max(Wave.x, 0.2); w.lift = saturate(i.s.z / (amp * 1.3)) * saturate(amp * 0.6) + saturate(i.s.w * 0.5) * 0.6; w.depth = 400; w.cover = 1;
+    Surface w = (Surface)0; w.p = i.p; float grid = GridFade(xz); float4 near = grid > 0 ? Around.Sample(Tile, GridUv(xz)) * grid : 0; float4 a = Rippled(w, xz, i.s.xy + near.yz, chop);
+    float amp = max(Wave.x, 0.2), giant = Giant(); w.lift = saturate(i.s.z / (amp * 1.3)) * saturate(amp * 0.6) * lerp(1, exp(-i.u.w * 0.3), giant) + saturate(i.s.w * 0.5) * 0.6; w.depth = 400; w.cover = 1; // light passes only through the last few metres
     // Large waves break down their front, small ones where the wind chop folds. The wind draws old foam out in streaks.
     float front = saturate(0.5 - dot(i.s.xy, WindWay()) * 1.6), streak = SeaPlane.w * 0.16 * saturate((Foam.Sample(Tile, AlongWind(xz) * float2(0.4, 1) / 41).g - 0.5) * 3);
-    float2 caps = Whitecaps(i.s.z, length(i.s.xy), xz); float whole = Steep(), cap = max(caps.x * (0.55 + 0.6 * front), caps.y * (0.36 - 0.14 * front) * (0.45 + 0.55 * whole));
+    float2 caps = Whitecaps(i.s.z, length(i.s.xy), xz, i.u.w, dist * 0.02); float whole = Steep(), cap = max(caps.x * (0.55 + 0.6 * front), caps.y * (0.36 - 0.14 * front) * (0.45 + 0.55 * whole));
     float small = a.w * chop * chop * saturate(Wave.x * 0.4) * 0.62 * (1 + 3 * caps.y * (1 - whole));
-    w.foam = saturate(max(near.w, max(cap, streak)) + near.w * 0.3 * cap + small * (1 - 0.5 * near.w)); w.foamUv = xz;
+    w.foam = saturate(max(near.w, max(cap, streak)) + near.w * 0.3 * cap + small * (1 - 0.5 * near.w)); w.foam = max(w.foam * (1 - 0.25 * giant), min(w.foam, caps.x));
+    // Foam on the face of a high wave runs down in strands, with dark water between them.
+    float run = giant * (1 - LayPart[0]) * saturate(1.6 - 1.6 * caps.x); [branch] if (run > 0.02) { float s = (Laid1(1) + Laid1(2)) / max(LayPart[1] + LayPart[2], 1e-3); w.foam *= lerp(1, 0.15 + 1.1 * saturate((s - 0.38) * 5), run); }
     float z = SceneDepth.Load(int3(i.clip.xy, 0));
     // Surf where something solid comes up to the surface: beaches, rocks and the ship's side.
-    float above = z > 0 ? i.p.y - ScenePoint(i.clip.xy, z).y : 99; w.foam = max(w.foam, 0.62 * saturate(1 - above / (0.5 + 0.35 * Wave.x)) * saturate(dist < 400 ? 1 : 2 - dist / 400));
+    float3 solid1 = ScenePoint(i.clip.xy, z); float above = z > 0 ? i.p.y - solid1.y : 99, shoal = 0.5 + 0.35 * min(Wave.x, 3); w.foam = max(w.foam, 0.62 * saturate(1 - above / shoal) * saturate(2.5 - distance(solid1, i.p) / (2 * shoal)) /* not where a ship shows through a whole wave */ * saturate(dist < 400 ? 1 : 2 - dist / 400));
     w.foam = Settled(w.foam, i.p);
     return float4(Encode(Fogged(Shade(w, i.clip.xy, z), i.p)), 1);
 }
 
 // ---- water on deck ----
 
-struct DeckV { float4 clip : SV_Position; float3 p : P; float3 local : L; float4 s : S; /* depth, flow, foam */ float3 n : N; float sunk : D; /* 1 where the deck is under the sea */ };
+struct DeckV { float4 clip : SV_Position; float3 p : P; float3 local : L; float4 s : S; /* depth, flow, foam */ float3 n : N; float2 sunk : D; /* 1 where the deck is under the sea, strength of the sea's wind chop */ };
 
 float4 FaceAt(int2 c, float4 instead) { if (any(c < 0) || any(c >= (int2)Cells.zw)) return instead; float4 f = Face[c]; return f.w > 0 ? f : instead; }
 
@@ -209,14 +263,33 @@ float4 FaceAt(int2 c, float4 instead) { if (any(c < 0) || any(c >= (int2)Cells.z
 DeckV DeckVertex(uint id : SV_VertexID, uint row : SV_InstanceID)
 {
     int2 c = int2(id >> 1, row + (id & 1)); DeckV o; float4 f = Face[c]; float cell = Map.z / Map.w;
-    if (f.w <= 0) { o.clip = asfloat(0x7fc00000); o.p = o.local = o.n = 0; o.s = 0; o.sunk = 0; return o; }
-    float4 s = Deck[c], l = Deck[max(c - int2(1, 0), 0)], b = Deck[max(c - int2(0, 1), 0)]; float2 xz = Map.xy + (c + 0.5) * cell - Map.z * 0.5;
+    float2 xz = Map.xy + (c + 0.5) * cell - Map.z * 0.5; float bed = Bed[c]; bool rim = bed <= EMPTY; o.clip = asfloat(0x7fc00000); o.p = o.local = o.n = 0; o.s = 0; o.sunk = 0;
+    if (rim) { bed = f.w > 0 ? f.x : EMPTY; [branch] if (f.w <= 0) for (int k = 0; k < 8; k++) { int2 q = c + int2(k < 4 ? k - 2 + (k > 1) : 0, k < 4 ? 0 : k - 6 + (k > 5)); if (all(q >= 0) && all(q < (int2)Cells.zw)) bed = max(bed, Bed[q]); } } // beside the hull: the deck next to it
+    [branch] if (bed <= EMPTY) return o;
+    // How far the sea stands above this deck, along the ship's own upright. As it comes close to covering the deck whole, the water on deck rises to it.
+    float3 at = ToWorld(float3(xz.x, bed, xz.y)), top = at; float high = 0, crest = 0, sea = 0, over = 0; float4 near = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        high = WaveCrest(top.xz, Wave.w, crest); near = Around.SampleLevel(Wrap, GridUv(top.xz), 0) * GridFade(top.xz); sea = high * WaveFade(top.xz) + SeaLevelAt(top.xz) + near.x;
+        float miss = (sea - top.y) / max(Up.y, 0.3); over += miss; top = at + Up.xyz * over; if (abs(miss) < 0.02 || over < -1 || over > 9) break;
+    }
+    bool dry = over > 0.1 && Held(at + Up.xyz * min(over, 0.5), 0); // a hold that keeps the sea out has only its own water, however high the sea stands outside
+    float rise = Up.y < 0.3 || dry ? 0 : smoothstep(DEEP * 0.45, DEEP * 0.9, over);
+    if (f.w <= 0 && rise > 0) f = float4(bed, 0, 0, 1);
+    if (f.w <= 0 || !dry && over > DEEP * 1.2 || rise > 0 && Held(top, 2)) return o;
+    if ((rim || bed < f.x - f.y - 0.5) && Held(ToWorld(float3(xz.x, f.x - f.y - 1, xz.y)), 0)) return o; // nor does it hang into an open hatch: seen from below it would cover the hole
+    float4 s = Deck[c], l = Deck[max(c - int2(1, 0), 0)], b = Deck[max(c - int2(0, 1), 0)];
     float2 slope = float2(FaceAt(c + int2(1, 0), f).x - FaceAt(c - int2(1, 0), f).x, FaceAt(c + int2(0, 1), f).x - FaceAt(c - int2(0, 1), f).x) / (2 * cell);
     o.s = float4(f.y, 0.5 * (s.yz + float2(l.y, b.z)), f.z); o.n = Up.xyz - Right.xyz * slope.x - Ahead.xyz * slope.y;
-    o.local = float3(xz.x, f.x + 0.015, xz.y); o.p = ToWorld(o.local); o.clip = mul(ViewProj, float4(o.p, 1));
-    float above = o.p.y - WaveHeight(o.p.xz) - Around.SampleLevel(Wrap, GridUv(o.p.xz), 0).x * GridFade(o.p.xz);
-    if (above < -0.6) { o.clip = asfloat(0x7fc00000); o.sunk = 1; return o; } // under the sea there is only sea
-    o.sunk = f.y < 0.3 ? 0 : saturate(1.2 - above * lerp(2.5, 0.8, saturate(f.y - 0.5)));
+    float y = f.x + 0.015, join = rim && over > -0.4 && Up.y > 0.3 && !dry ? 1 : rise; // over the side it runs on into the wave that comes aboard
+    [branch] if (join > 0)
+    {
+        y = lerp(y, bed + over - 0.01, join); o.s.x = lerp(o.s.x, max(over, 0), rise); float2 caps = Whitecaps(high, 0.3, top.xz, crest, 0); o.s.w = lerp(o.s.w, max(near.w, max(caps.x, 0.35 * caps.y)), join);
+        float2 swell = float2(WaveRaw(top.xz + float2(0.6, 0), Wave.w), WaveRaw(top.xz + float2(0, 0.6), Wave.w)) - high; o.n = lerp(o.n, float3(-swell.x, 0.6, -swell.y) / 0.6, join);
+    }
+    float3 p = float3(xz.x, y, xz.y), w = ToWorld(p); float above = w.y - sea; if (!rim && above < -0.6 && Held(top, 2)) return o; // a flooded hold shows the sea
+    o.local = p; o.p = w; o.clip = mul(ViewProj, float4(w, 1));
+    o.sunk = float2(o.s.x < 0.3 || dry ? 0 : saturate(1.2 - above * lerp(2.5, 0.8, saturate(o.s.x - 0.5))), Chop(top.xz, high));
     return o;
 }
 
@@ -224,22 +297,29 @@ DeckV DeckVertex(uint id : SV_VertexID, uint row : SV_InstanceID)
 float4 DeckPixel(DeckV i) : SV_Target
 {
     float cover = smoothstep(0.0008, 0.014, i.s.x); if (cover <= 0.01) discard; float3 n = normalize(i.n);
-    Surface w; w.p = i.p; w.slope = -n.xz / max(n.y, 0.35); w.slope = clamp(w.slope, -1.6, 1.6);
+    // Where water lies on a deck and at the bottom of a shaft, the surface is stretched between the two. In a dry hull that wall of water has no place.
+    float3 face = cross(ddx(i.p), ddy(i.p)); [branch] if (abs(face.y) < 0.35 * length(face) && Held(i.p, 0)) discard;
+    Surface w; w.p = i.p; float2 slope = -n.xz / max(n.y, 0.35); slope = clamp(slope, -1.6, 1.6);
     // Carry the ripples along with the flow. Two offset phases hide the reset.
     float2 v = i.s.yz, uv = i.local.xz; float t = Eye.w * 0.9, p0 = frac(t), p1 = frac(t + 0.5), mixing = abs(2 * p0 - 1); float speed = length(v);
     float2 u0 = uv - v * (p0 - 0.5) / 0.9, u1 = uv - v * (p1 - 0.5) / 0.9 + 3.7;
     float4 r0 = RippleB.Sample(Tile, u0 / 4.3), r1 = RippleB.Sample(Tile, u1 / 4.3), q0 = RippleA.Sample(Tile, u0 / 19), q1 = RippleA.Sample(Tile, u1 / 19);
     float2 rip = lerp(r0.xy, r1.xy, mixing) + lerp(q0.xy, q1.xy, mixing) * 0.8; float live = saturate(0.25 + speed * 0.3) * saturate(i.s.x * 14 + 0.15);
-    w.slope += (Right.xz * rip.x + Ahead.xz * rip.y) * live * 1.3; w.lens = w.slope;
-    w.rough = 0.001 + 0.5 * max(lerp(r0.z, r1.z, mixing) - dot(rip, rip), 0) * live; w.foam = max(i.s.w, 0.6 * saturate(speed * 0.12 - 0.3) * saturate(1.3 - i.s.x)) * saturate(i.s.x * 40); w.lift = 0; w.depth = max(i.s.x * 2.2, 0.01) / max(1 - i.sunk, 0.005); w.cover = cover; // the thin edge of a wave that rushes over the deck is white, a sunk deck looks like the sea around it
-    w.foam = Settled(w.foam, i.p); w.foamUv = (mixing < 0.5 ? u0 : u1) * 1.6;
+    float2 slope0 = slope; slope += (Right.xz * rip.x + Ahead.xz * rip.y) * live * 1.3; w.lens = slope; w.n = normalize(float3(-slope.x, 1, -slope.y));
+    w.rough = 0.001 + 0.5 * max(lerp(r0.z, r1.z, mixing) - dot(rip, rip), 0) * live; w.foam = max(i.s.w, 0.6 * saturate(speed * 0.12 - 0.3) * saturate(1.3 - i.s.x)) * saturate(i.s.x * 40); w.lift = 0; w.depth = max(i.s.x * 2.2, 0.01) / max(1 - i.sunk.x, 0.005); w.cover = cover; // the thin edge of a wave that rushes over the deck is white, a sunk deck looks like the sea around it
+    w.foam = Settled(w.foam, i.p); float2 lay = (mixing < 0.5 ? u0 : u1) * 1.6, layX = ddx(lay), layY = ddy(lay);
+    // Where it lies deep, a wave stands over the deck, and it has the ripples and the foam of the sea that it comes from.
+    float deep = smoothstep(0.5, 1.8, i.s.x); [branch] if (deep > 0) { Surface t = w; Rippled(t, i.p.xz, slope0, i.sunk.y); w.n = normalize(lerp(w.n, t.n, deep)); w.rough = lerp(w.rough, t.rough, deep); w.lens = lerp(w.lens, t.lens, deep); }
+    LayFlat(lay); if (deep > 0) { LayUv[1] = i.p.xz; LayDx[1] = ddx(i.p.xz); LayDy[1] = ddy(i.p.xz); LayPart[0] = 1 - deep; LayPart[1] = deep; LayGain = 1 / length(float2(deep, 1 - deep)); }
     float z = SceneDepth.Load(int3(i.clip.xy, 0)); float3 c = Fogged(Shade(w, i.clip.xy, z), i.p);
     return float4(Encode(lerp(SceneAt(i.clip.xy), c, cover)), 1);
 }
 
 // ---- water pouring over the side ----
+// One curtain runs along every edge of the deck. It leaves the edge as clear water, and as it falls faster it is drawn out,
+// tears into strands and those into clumps. Where little water comes, there are only a few strands: nothing ever ends in a line.
 
-struct FallV { float4 clip : SV_Position; float3 p : P; float4 s : S; /* along, fallen metres, flow, part of the fall */ float2 t : T; };
+struct FallV { float4 clip : SV_Position; float3 p : P; float3 s : S; /* metres along the edge, metres fallen, flow over the edge */ float2 t : T; /* seconds since it left the edge, metres left to fall */ float2 lit : C; /* how the sun meets its face, and its side */ };
 
 //! vs_5_0 FallVertex
 FallV FallVertex(uint id : SV_VertexID, uint edge : SV_InstanceID)
@@ -247,15 +327,30 @@ FallV FallVertex(uint id : SV_VertexID, uint edge : SV_InstanceID)
     FallV o; float4 e = Edges[edge]; int way = (int)e.w; float2 dir = way == 0 ? float2(1, 0) : way == 1 ? float2(-1, 0) : way == 2 ? float2(0, 1) : float2(0, -1), side = float2(-dir.y, dir.x);
     float k = (id & 1) - 0.5, step = (id >> 1) / 9.0; float2 xz = e.xz + side * k * Map.z; float cell = Map.z / Map.w;
     float2 at = (xz - dir * cell * 0.6 - side * k * cell * 0.5 - Map.xy + Map.z * 0.5) / cell / Cells.zw;
-    float4 s = Deck.SampleLevel(Smooth, at, 0); float speed = max(dot(s.yz, dir), 0), flow = speed * s.x; int2 c = (int2)(at * Cells.zw); float bed = Bed[c];
-    if (bed <= EMPTY) { c -= (int2)dir * 2; bed = Bed[c]; } if (bed <= EMPTY) bed = e.y; s.x = min(s.x, 1.2);
-    float3 lip = ToWorld(float3(xz.x, bed + s.x * 0.7, xz.y)); float sea = WaveHeight(lip.xz) + Around.SampleLevel(Wrap, GridUv(lip.xz), 0).x * GridFade(lip.xz), drop = min(lip.y - sea, 14);
+    float4 s = 0; int2 c = (int2)(at * Cells.zw); float bed = Bed[c]; if (bed <= EMPTY) bed = Bed[c - (int2)dir * 2]; if (bed <= EMPTY) bed = e.y;
+    // Mean over some metres of the edge. Beyond its end lies no water, so the curtain thins out towards it. Neighbouring pieces
+    // find the same at the corner that they share, and a piece is left out only when no water reaches any part of it.
+    float flow = 0, water = 1e-4, any1 = 0; float2 mid = (e.xz - dir * cell * 0.6 - Map.xy + Map.z * 0.5) / cell;
+    for (int j = -4; j < 4; j++)
+    {
+        // Whole cells, never blended ones: beside the last one lies the sea, and its flow would pour from the corner of a dry deck.
+        float way1 = j * 0.5 + 0.125;
+        // Only where the edge goes on at this height: water that runs past a hatch or a funnel beside it does not fall into it.
+        float2 in1 = mid + side * way1 * Map.z / cell, past = in1 + dir * 1.2; if (any(in1 < 0) || any(in1 >= Cells.zw)) continue;
+        float here = Bed[(int2)in1], next = all(past >= 0) && all(past < Cells.zw) ? Bed[(int2)past] : EMPTY; if (abs(here - bed) > 0.6 || next > EMPTY && here - next < 0.6) continue;
+        float4 q = Deck.Load(int3(in1, 0)); float u = max(dot(q.yz, dir), 0) * q.x, part = max(1.5 - abs(way1 - k), 0) / 4.5; flow += part * u; water += part * q.x; any1 = max(any1, u);
+    }
+    float speed = min(flow / water, 6); s.x = min(water, 1.2);
+    float3 lip = ToWorld(float3(xz.x, bed + s.x * 0.7, xz.y)); float sea = WaveHeight(lip.xz) + Around.SampleLevel(Wrap, GridUv(lip.xz), 0).x * GridFade(lip.xz), drop = min(lip.y - sea, 40);
     float2 out1 = at * Cells.zw + dir * 3; float below = all(out1 >= 0) && all(out1 < Cells.zw) ? Bed[(int2)out1] : EMPTY; if (below > EMPTY) drop = min(drop, (bed - below) * Up.y); // lands on the deck below
     if (ToWorld(float3(xz.x, bed, xz.y)).y < sea + 0.15) drop = 0; // awash: nothing to fall from
-    if (flow < 0.004 || drop < 0.25) { o.clip = asfloat(0x7fc00000); o.p = 0; o.s = 0; o.t = 0; return o; }
-    float time = sqrt(2 * drop / G), t = time * step; float3 outward = Right.xyz * dir.x + Ahead.xyz * dir.y;
-    o.p = lip + outward * (0.03 + min(speed, 5) * t) - float3(0, 0.5 * G * t * t, 0);
-    o.s = float4(dot(e.xz, side) + k * Map.z, 0.5 * G * t * t, flow, step); o.t = float2(t, k); o.clip = mul(ViewProj, float4(o.p, 1));
+    [branch] if (any1 >= 0.0015 && drop >= 0.25) { float2 in2 = e.xz + dir * 0.5; if (Held(ToWorld(float3(in2.x, bed - 1, in2.y)), 0)) drop = 0; } // an open hatch: the water runs in, but none shows in a dry hull
+    if (any1 < 0.0015 || drop < 0.25) { o.clip = asfloat(0x7fc00000); o.p = 0; o.s = 0; o.t = 0; o.lit = 0; return o; }
+    float t = sqrt(2 * drop / G) * step, fallen = 0.5 * G * t * t, along = dot(e.xz, side) + k * Map.z, slow = saturate(1 - speed / 1.4); float3 outward = Right.xyz * dir.x + Ahead.xyz * dir.y, sideways = Right.xyz * side.x + Ahead.xyz * side.y;
+    float late = t + slow * fallen / 5; // a trickle runs down the plates, which hold it back
+    float bulge = (Foam.SampleLevel(Wrap, float2(along / 11, (Eye.w - late) * 0.25), 3).g - 0.5) * min(fallen, 5) * 0.22 * (1 - slow);
+    o.p = lip + outward * max(0.04 + speed * t + bulge, 0.04) - float3(0, fallen, 0);
+    o.s = float3(along, fallen, flow); o.t = float2(late, drop - fallen); o.lit = float2(dot(outward, Sun.xyz), dot(sideways, Sun.xyz)); o.clip = mul(ViewProj, float4(o.p, 1));
     return o;
 }
 
@@ -266,18 +361,25 @@ FallV FallVertex(uint id : SV_VertexID, uint edge : SV_InstanceID)
 void Only(bool sky, float2 pixel)
 {
     float z = SceneDepth.Load(int3(pixel, 0)); if (z <= 0 != sky) discard;
-    [branch] if (Ship[0].size.z > 0 && !sky) { float3 p = ScenePoint(pixel, z); if (Held(p + normalize(Eye.xyz - p) * 0.3, 1)) discard; }
+    [branch] if (Ship[0].size.z > 0 && !sky) { float3 p = ScenePoint(pixel, z); if (Held(p + normalize(Eye.xyz - p) * 0.3, 0)) discard; }
 }
 
 float4 FallAt(FallV i)
 {
-    // Texture moves at the speed of the falling water, so follow release time instead of height.
-    float born = Eye.w - i.t.x; float a = Foam.Sample(Tile, float2(i.s.x * 0.31, born * 0.55)).r, b = Foam.Sample(Tile, float2(i.s.x * 0.93 + 0.4, born * 1.3 + i.s.y * 0.05)).r;
-    float body = saturate(i.s.z * 5), torn = 0.66 - 0.42 * body + 0.42 * i.s.w, alpha = smoothstep(torn - 0.12, torn + 0.25, a * 0.62 + b * 0.45) * saturate(i.s.z * 40);
-    alpha *= lerp(0.40, 0.72, saturate(i.s.w * 2)) * (1 - 0.4 * i.s.w) * saturate((0.5 - abs(i.t.y)) * 9 + 0.15); // soft sides, as neighbours fall differently
-    if (alpha < 0.01) discard;
-    float3 day = Ambient.rgb + SunLight.rgb * (0.30 + 0.25 * saturate(Sun.y)); float3 c = lerp(Body.rgb * 1.4 + 0.18, float3(0.86, 0.91, 0.94), saturate(0.25 + i.s.w * 1.2 + a * 0.4)) * day;
-    return float4(Encode(Fogged(c, i.p)) * alpha, alpha);
+    [branch] if (Ship[0].size.z > 0 && Held(i.p, 0)) discard; // from inside, nothing falls through a dry hull, under a roof or not
+    // What left the edge together stays together, so patterns follow the moment of leaving instead of the height. Falling
+    // faster and faster draws them out into strands. They sway a little on their way.
+    float born = Eye.w - i.t.x, fallen = i.s.y, along = i.s.x; along += (Foam.Sample(Tile, float2(along / 17, born * 0.16)).g - 0.5) * min(fallen, 8) * 0.22;
+    float wide = Foam.Sample(Tile, float2(along / 13, born * 0.12)).g, mid = Foam.Sample(Tile, float2(along / 3.7, born * 0.31 + 0.3)).g, fine = Foam.Sample(Tile, float2(along / 0.9 + 0.6, born * 0.47)).g;
+    float mid1 = Foam.Sample(Tile, float2((along + 0.05) / 3.7, born * 0.31 + 0.3)).g, fine1 = Foam.Sample(Tile, float2((along + 0.05) / 0.9 + 0.6, born * 0.47)).g;
+    float strand = saturate(0.5 + (wide * 0.40 + mid * 0.36 + fine * 0.24 - 0.5) * 2.6), relief = (mid - mid1) * 0.36 + (fine - fine1) * 0.24;
+    float body = saturate(i.s.z * 3.2), tear = fallen / (1.5 + 9 * body), cut = lerp(0.12, 0.60, saturate(tear)) + (1 - body) * 0.34, thick = strand - cut, alpha = smoothstep(-0.03, 0.17, thick);
+    float clump = Foam.Sample(Tile, float2(along / 4.3 + 0.2, born * 0.9)).a, loose = saturate(tear * 1.3 - 0.35); alpha *= lerp(1, smoothstep(0.30, 0.62, clump + thick * 0.8), loose);
+    float white = saturate(0.10 + fallen * lerp(0.42, 0.17, body) + (mid - 0.5) * 1.3 + (fine - 0.5) * 0.9 + loose * 0.3);
+    alpha *= lerp(0.26 + 0.40 * saturate(thick * 3), 0.46 + 0.42 * saturate(thick * 4), white) * saturate(i.t.y * 1.6 + 0.25) * saturate(i.s.z * 250); if (alpha < 0.01) discard;
+    float sun = saturate(0.42 + 0.30 * i.lit.x + relief * i.lit.y * 9) * saturate(Sun.y * 4 + 0.2);
+    float3 clear = Body.rgb * float3(2.4, 1.9, 1.6) * (Ambient.rgb + SunLight.rgb * 0.6) + Ambient.rgb * 0.22, foam = float3(0.88, 0.94, 0.97) * (Ambient.rgb * (0.72 + 0.25 * saturate(thick * 3)) + SunLight.rgb * sun);
+    return float4(Encode(Fogged(lerp(clear, foam, white), i.p)) * alpha, alpha);
 }
 // Seen from under water, spray lies behind the surface. The game draws that nearly clear where a ship is behind it, so the
 // water in between has to take the light away here, or the spray would shine as if it hung in front of the surface.
@@ -331,7 +433,7 @@ float4 WetPixel(BoxV i) : SV_Target
     // Asked twice: straight out from the surface, which finds the room behind a slope, and towards the eye, which holds in corners.
     int room = max(Room(l + ToLocal(CraftPos() + n) * 0.55), Room(l + ToLocal(CraftPos() + normalize(Eye.xyz - p)) * 0.3)); if (room > 0) band = 0; if (room > 1) deck = 0; if (max(deck, band) < 0.02) discard;
     // Water on the deck does not wet the walls under it, hence the 2.
-    float flat = saturate(dot(n, Up.xyz) * 2 - 0.7); deck *= saturate(dot(n, Up.xyz) * 2 + 0.6);
+    float flat = saturate(dot(n, Up.xyz) * 2 - 0.7); deck *= room > 0 ? flat : saturate(dot(n, Up.xyz) * 2 + 0.6); // the walls of an open hatch stay dry
     // A deck dries in patches. What is left in the hollows lies there as a film and mirrors the sky.
     float cloud = Foam.SampleLevel(Wrap, l.xz / 9, 1).g, wet = max(saturate(deck * 1.7 - (1 - deck) * cloud * 1.2), band); wet = max(wet, saturate(band * 1.7) * flat); if (wet < 0.02) discard;
     float dry = saturate((p.y - sea) * 4 + 1); // no film of water, and no shine, on what is under water anyway
@@ -356,7 +458,7 @@ float Through(float3 view) { float c = dot(view, Sun.xyz), g = 0.62; return 0.62
 //! vs_5_0 VeilVertex
 VeilV VeilVertex(uint id : SV_VertexID, uint n : SV_InstanceID)
 {
-    Drop d = Drops[Alive[n]]; d.p += d.v * GridOld.z; /* time since the last step */ if (Ship[0].size.z > 0 && Held(d.p, 1)) { VeilV none = (VeilV)0; none.clip = asfloat(0x7fc00000); return none; } /* it went through the side, and fades in there */ uint kind = Kind(d), rnd = d.kind >> 8; float2 c = Corner(id);
+    Drop d = Drops[Alive[n]]; d.p += d.v * GridOld.z; /* time since the last step */ if (Ship[0].size.z > 0 && Held(d.p, 0)) { VeilV none = (VeilV)0; none.clip = asfloat(0x7fc00000); return none; } /* it went through the side, and fades in there */ uint kind = Kind(d), rnd = d.kind >> 8; float2 c = Corner(id);
     float age = saturate(d.age / d.life), size = VeilSize(d), spin = (rnd & 255) / 40.7 + (kind == 1 ? d.age * ((rnd & 1) ? 0.25 : -0.25) : 0);
     float3 view = d.p - Eye.xyz; float dist = length(view); view /= dist;
     // Torn water is drawn out along its motion as the eye sees it.
@@ -387,6 +489,15 @@ struct FullV { float4 clip : SV_Position; };
 //! vs_5_0 FullVertex
 FullV FullVertex(uint id : SV_VertexID) { FullV o; o.clip = float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 0.5, 1); return o; }
 
+// The game lays its fog bank over the picture after our sea, and takes the distance from its picture of the depths. Where that
+// shows nothing solid it assumes a flat sea, so a wave close to the eye that stood above the horizon got the fog of the sky.
+// Far out a flat sea is right, and there the clouds reach down behind the edge of the sea and need the fog of the sky. So the
+// first pass, before the sea is drawn, passes on what is solid, and the second adds the sea up to that distance.
+//! ps_5_0 SeenDepth
+float SeenDepth(FullV i) : SV_Target { return SceneDepth.Load(int3(i.clip.xy, 0)); }
+//! ps_5_0 SeenSea
+float SeenSea(FullV i) : SV_Target { float z = SceneDepth.Load(int3(i.clip.xy, 0)); if (dot(ViewProj[3], float4(ScenePoint(i.clip.xy, z), 1)) > 2500 || z <= 0) discard; return z; }
+
 
 float4 VeilAt(FullV i)
 {
@@ -416,7 +527,7 @@ DropV DropVertex(uint id : SV_VertexID, uint n : SV_InstanceID)
 {
     // Each stands for three drops that slowly drift apart.
     uint all, stride; Alive.GetDimensions(all, stride); Drop d = Drops[Alive[all - 1 - n]]; uint one = id / 6, kind = d.kind & 255, s = Seed(uint2(one, 9), d.kind >> 8); float2 c = Corner(id % 6);
-    float3 off = float3(Random(s), Random(s), Random(s)) - 0.5; float big = Random(s); big = 0.45 + 1.1 * big * big; d.p += d.v * GridOld.z + off * (kind == 2 ? 0.12 : 0.20) * (1 + d.age * (kind == 2 ? 1 : 3.2)); d.v += off * 1.2; if (Ship[0].size.z > 0 && Held(d.p, 1)) { DropV none = (DropV)0; none.clip = asfloat(0x7fc00000); return none; }
+    float3 off = float3(Random(s), Random(s), Random(s)) - 0.5; float big = Random(s); big = 0.45 + 1.1 * big * big; d.p += d.v * GridOld.z + off * (kind == 2 ? 0.12 : 0.20) * (1 + d.age * (kind == 2 ? 1 : 3.2)); d.v += off * 1.2; if (Ship[0].size.z > 0 && Held(d.p, 0)) { DropV none = (DropV)0; none.clip = asfloat(0x7fc00000); return none; }
     float3 view = d.p - Eye.xyz; float dist = length(view); view /= dist; float3 fly = d.v - view * dot(d.v, view); float speed = length(fly); float3 up = speed > 0.3 ? fly / speed : float3(0, 1, 0), right = normalize(cross(view, up));
     float size = d.size * big, pixel = dist * 2 / (Screen.y * length(float3(ViewProj[1].x, ViewProj[1].y, ViewProj[1].z))), wide = max(size, pixel * 1.15), tall = max(size + speed * 0.011, wide);
     float3 p = d.p + right * c.x * wide * 0.5 + up * c.y * tall * 0.5; DropV o; o.clip = mul(ViewProj, float4(p, 1)); o.c = c;

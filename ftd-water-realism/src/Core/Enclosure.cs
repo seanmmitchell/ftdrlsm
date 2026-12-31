@@ -12,8 +12,23 @@ namespace FtdWaterRealism.Core
         /// <summary>Layers that are looked at, counted from the lowest block. No ship lies deeper in the water than that.</summary>
         public const int Layers = 64;
 
+        /// <summary>How many cells under the waterline have water in them and walls on all four sides: 0 for a hull that is tight.</summary>
+        public static int Flooded(int width, int length, ulong[] solid, ulong[] inside, int water)
+        {
+            if (water < 0) return 0; int n = width * length, count = 0; ulong below = water >= Layers - 1 ? ulong.MaxValue : (1ul << water + 1) - 1ul; ulong[] right = new ulong[n], ahead = new ulong[n], back = new ulong[width];
+            for (int i = n - 1; i >= 0; i--) { if (i % width < width - 1) right[i] = right[i + 1] | solid[i + 1]; if (i < n - width) ahead[i] = ahead[i + width] | solid[i + width]; }
+            ulong left = 0ul;
+            for (int i = 0; i < n; i++)
+            {
+                int x = i % width; if (x == 0) left = 0ul;
+                for (ulong wet = ~solid[i] & ~inside[i] & left & right[i] & back[x] & ahead[i] & below; wet != 0ul; wet &= wet - 1ul) count++;
+                left |= solid[i]; back[x] |= solid[i];
+            }
+            return count;
+        }
+
         /// <param name="solid">For each column of the map, one bit per layer that holds a block. The border columns are empty.</param>
-        /// <param name="water">The highest layer under water while the ship floats at rest. Negative when it does not touch the sea.</param>
+        /// <param name="water">The highest layer under water while the ship floats at rest. Negative when it does not touch the sea: waves still come up from below then, as if it just did.</param>
         /// <returns>
         /// For each column, one bit per layer where no sea may show. That includes blocks inside the ship, but not those that the
         /// sea touches: they may be slopes, with sea on part of their cell. After those of all columns follow as many again, for
@@ -47,7 +62,7 @@ namespace FtdWaterRealism.Core
                     if (y > 0) now.Push(cell - 1);
                     if (y < top) now.Push(cell + 1); else if (y + 1 < Layers) above.Push(cell + 1);
                 }
-                if (top == water || top == Layers - 1 && water >= Layers) System.Array.Copy(reached, flooded, n);
+                if (top == System.Math.Max(water, 0) || top == Layers - 1 && water >= Layers) System.Array.Copy(reached, flooded, n);
             }
 
             // Waves rise from the sea below them and wash over open decks.

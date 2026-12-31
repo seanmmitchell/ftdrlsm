@@ -14,7 +14,9 @@ RWTexture2D<float2> WetOut : register(u2);
 RWTexture2D<float> BedOut : register(u3);
 Texture2D<float2> Shape : register(t5);     // craft map: top, underside
 Texture2D<float> Seen : register(t6);       // the ship's depth, looking straight down on it
+Texture2D<float4> Foam : register(t7);
 SamplerState Smooth : register(s0), Tile : register(s1), Wrap : register(s3);
+#include "Caps.hlsli"
 
 static const float DRY = 0.0008;
 
@@ -29,7 +31,7 @@ struct Column { float bed, level; float2 flow; bool sea; float depth, foam, pile
 Column ColumnAt(int2 c)
 {
     Column o; float2 xz = LocalAt(c); float top = BedAt(c); o.sea = top <= EMPTY; o.foam = 0; o.pile = 0;
-    if (!o.sea)
+    [branch] if (!o.sea)
     {
         float4 s = State[c]; float3 w = ToWorld(float3(xz.x, top, xz.y));
         o.bed = w.y; o.depth = s.x; o.level = w.y + s.x * Up.y; o.flow = s.yz; o.foam = s.w;
@@ -37,13 +39,13 @@ Column ColumnAt(int2 c)
     }
     float3 p = float3(xz.x, 0, xz.y), w = ToWorld(p); w = ToWorld(p + float3(0, (SeaLevelAt(w.xz) - w.y) / max(Up.y, 0.3), 0));
     float4 a = Around.SampleLevel(Wrap, GridUv(w.xz), 0) * GridFade(w.xz);
-    float raw = WaveRaw(w.xz, Wave.w) * WaveFade(w.xz);
+    float crest, high = WaveCrest(w.xz, Wave.w, crest), raw = high * WaveFade(w.xz);
     float3 hull = (ToWorld(p) - ToWorldOld(p)) / Extent.z;
     // Water in a crest moves with the wave, in a trough against it.
     float2 along = -normalize(float2(WaveDir.x + WaveDir.y, WaveDir.x - WaveDir.y)) * clamp(raw * 0.6, -3, 3);
     float3 v = float3(along.x, 0, along.y) - hull;
     o.flow = clamp(float2(dot(v, Right.xyz), dot(v, Ahead.xyz)), -22, 22);
-    o.level = SeaLevelAt(w.xz) + raw + a.x; o.pile = max(a.x, 0); o.bed = EMPTY; o.depth = 5; o.foam = 0.10 + 0.6 * saturate(a.w);
+    o.level = SeaLevelAt(w.xz) + raw + a.x; o.pile = max(a.x, 0); o.bed = EMPTY; o.depth = DEEP; float2 caps = Whitecaps(high, 0.3, w.xz, crest, 0); o.foam = max(0.10 + 0.6 * saturate(a.w), 0.95 * caps.x + 0.35 * caps.y); // a breaking wave comes aboard as white as it is
     return o;
 }
 
@@ -96,7 +98,7 @@ float Through(Column a, Column b, float u)
     float lip = max(a.bed, b.bed), level = u > 0 ? a.level : b.level;
     bool sea = u > 0 ? a.sea : b.sea;
     if (sea) level += Climb(u, u > 0 ? a.pile : b.pile);
-    return clamp((level - lip) / Up.y, 0, 3);
+    return clamp((level - lip) / Up.y, 0, DEEP);
 }
 
 //! cs_5_0 DeckShare
@@ -133,7 +135,7 @@ void Move(Column a, Column b, int2 from, int2 to, float u, inout float depth, in
     float depth = s.x, foam = s.x * s.w;
     Move(a, ColumnAt(r), c, r, s.y, depth, foam, 1); Move(a, ColumnAt(f), c, f, s.z, depth, foam, 1);
     Move(ColumnAt(l), a, l, c, State[l].y, depth, foam, -1); Move(ColumnAt(b), a, b, c, State[b].z, depth, foam, -1);
-    depth = Up.y < 0.25 ? 0 : clamp(depth, 0, 3); // deeper than that a deck is simply under the sea, and must not carry a tower of water when it comes up
+    depth = Up.y < 0.25 ? 0 : clamp(depth, 0, DEEP); // deeper than that a deck is simply under the sea, and must not carry a tower of water when it comes up
     float white = depth > 1e-5 ? saturate(foam / depth) : 0, dt = Push.w;
     // Fast shallow water breaks up and stays white. Standing water clears.
     float2 v = 0.5 * (s.yz + float2(State[l].y, State[b].z)); float speed = length(v), froude = speed / sqrt(G * max(depth, 0.01));

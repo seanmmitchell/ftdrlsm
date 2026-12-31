@@ -19,7 +19,7 @@ namespace FtdWaterRealism.Gpu
         private readonly List<IDisposable> owned = new List<IDisposable>();
         private readonly Dictionary<string, ComObject> compute = new Dictionary<string, ComObject>();
         private readonly ComObject smooth, tile, sharp, wrap, solid, over, add, near, test, always, twoSided, cullA, cullB;
-        private readonly ComObject seaVs, seaPs, deckVs, deckPs, fallVs, fallPs, wetVs, wetPs, veilVs, veilPs, fullVs, overPs, dropVs, dropPs, overSkyPs, dropSkyPs, fallSkyPs;
+        private readonly ComObject seaVs, seaPs, deckVs, deckPs, fallVs, fallPs, wetVs, wetPs, veilVs, veilPs, fullVs, overPs, dropVs, dropPs, overSkyPs, dropSkyPs, fallSkyPs, seenPs, seenSeaPs;
         private bool sprayed, poured; private FrameData shown; // of the picture being taken, for the part that comes after the sky
         private readonly Resource frameCb, craftCb, rippleCb, hullsCb, hash, around, foam, sprayTex, sky, drops, alive, count, waves;
         private readonly Resource[] start = new Resource[2], ripple = new Resource[2], half = new Resource[3]; private readonly Resource move, churn, skyRows; private readonly Resource[] skySeen = new Resource[2]; private bool learnt;
@@ -45,7 +45,7 @@ namespace FtdWaterRealism.Gpu
                 "RippleColumns", "RippleDone", "FoamPattern", "SprayPattern", "SprayHull", "SprayLand", "SpraySea", "SprayDeck", "SprayReset", "SprayMove", "SprayHit", "SkyFromCube", "SkyClear", "SkyLearn", "SkyRows", "SkyFill" }) compute[n] = Own(g.ComputeShader(code(n)));
             seaVs = Own(g.VertexShader(code("SeaVertex"))); seaPs = Own(g.PixelShader(code("SeaPixel"))); deckVs = Own(g.VertexShader(code("DeckVertex"))); deckPs = Own(g.PixelShader(code("DeckPixel")));
             fallVs = Own(g.VertexShader(code("FallVertex"))); fallPs = Own(g.PixelShader(code("FallPixel"))); wetVs = Own(g.VertexShader(code("WetVertex"))); wetPs = Own(g.PixelShader(code("WetPixel")));
-            veilVs = Own(g.VertexShader(code("VeilVertex"))); veilPs = Own(g.PixelShader(code("VeilPixel"))); fullVs = Own(g.VertexShader(code("FullVertex"))); overPs = Own(g.PixelShader(code("VeilOver"))); overSkyPs = Own(g.PixelShader(code("VeilOverSky"))); dropSkyPs = Own(g.PixelShader(code("DropPixelSky"))); fallSkyPs = Own(g.PixelShader(code("FallPixelSky"))); dropVs = Own(g.VertexShader(code("DropVertex"))); dropPs = Own(g.PixelShader(code("DropPixel")));
+            veilVs = Own(g.VertexShader(code("VeilVertex"))); veilPs = Own(g.PixelShader(code("VeilPixel"))); fullVs = Own(g.VertexShader(code("FullVertex"))); overPs = Own(g.PixelShader(code("VeilOver"))); seenPs = Own(g.PixelShader(code("SeenDepth"))); seenSeaPs = Own(g.PixelShader(code("SeenSea"))); overSkyPs = Own(g.PixelShader(code("VeilOverSky"))); dropSkyPs = Own(g.PixelShader(code("DropPixelSky"))); fallSkyPs = Own(g.PixelShader(code("FallPixelSky"))); dropVs = Own(g.VertexShader(code("DropVertex"))); dropPs = Own(g.PixelShader(code("DropPixel")));
             smooth = Own(g.Sampler(true, 3)); tile = Own(g.Sampler(true, 1, 4)); sharp = Own(g.Sampler(false, 3)); wrap = Own(g.Sampler(true, 1));
             solid = Own(g.Blend(0, 0)); over = Own(g.Blend(2, 6)); add = Own(g.Blend(2, 2, 15));
             near = Own(g.DepthState(true, true, 7)); test = Own(g.DepthState(true, false, 7)); always = Own(g.DepthState(false, false, 8));
@@ -65,12 +65,12 @@ namespace FtdWaterRealism.Gpu
             air = g.Structured(AirCells, 4); airOld = g.Structured(AirCells, 4);
             // New memory holds whatever was there before.
             foreach (var r in new[] { sea, seaNext, around, hull, hullOld, drops, alive, air, airOld }) g.ClearWritable(r);
-            waves = Own(g.Texture(131, 131 * o.Levels, Format.R32F, write: true));
+            waves = Own(g.Texture(131, 131 * o.Levels, Format.Rg32F, write: true));
             Clock = new GpuClock(g);
         }
 
         private T Own<T>(T x) where T : IDisposable { owned.Add(x); return x; }
-        public void Dispose() { foreach (var x in owned) x.Dispose(); sea.Dispose(); seaNext.Dispose(); hull.Dispose(); hullOld.Dispose(); scene?.Dispose(); sceneDepth?.Dispose(); veil?.Dispose(); land?.Dispose(); air.Dispose(); airOld.Dispose(); Clock.Dispose(); }
+        public void Dispose() { foreach (var x in owned) x.Dispose(); sea.Dispose(); seaNext.Dispose(); hull.Dispose(); hullOld.Dispose(); scene?.Dispose(); sceneDepth?.Dispose(); depths?.Dispose(); veil?.Dispose(); land?.Dispose(); air.Dispose(); airOld.Dispose(); Clock.Dispose(); }
 
         private void Bind(ref FrameData f) { g.Upload(frameCb, f); g.Constant(0, frameCb); g.Constant(1, craftCb); g.Sampler(0, smooth); g.Sampler(1, tile); g.Sampler(2, sharp); g.Sampler(3, wrap); g.CsRead(15, hash); g.VsRead(15, hash); g.PsRead(15, hash); }
 
@@ -164,7 +164,7 @@ namespace FtdWaterRealism.Gpu
                 if (b.Fresh) { b.Fresh = false; g.ClearWritable(b.Deck); g.ClearWritable(b.Wet); g.ClearWritable(b.WetNext); }
                 if (!b.BedKnown) { b.BedKnown = true; Load(b, part, share, 1f); g.CsRead(5, b.Shape); g.CsWrite(3, b.Bed); g.Compute(compute["BedFromBlocks"], w, l); g.CsWrite(3, null); g.CsRead(5, null); }
                 Load(b, part, share, 1f / o.DeckSteps);
-                g.CsRead(1, b.Bed); g.CsRead(2, around);
+                g.CsRead(1, b.Bed); g.CsRead(2, around); g.CsRead(7, foam);
                 for (int k = 0; k < o.DeckSteps; k++)
                 {
                     Pass("DeckVelocity", b.Deck, b.DeckNext, w, l);
@@ -175,7 +175,7 @@ namespace FtdWaterRealism.Gpu
                     b.SwapWet();
                 }
                 if (part >= 0.999f) Pass("DeckFace", b.Deck, b.Face, w, l);
-                g.CsRead(1, null); g.CsRead(2, null);
+                g.CsRead(1, null); g.CsRead(2, null); g.CsRead(7, null);
             }
             Clock.Mark("deck");
         }
@@ -279,7 +279,7 @@ namespace FtdWaterRealism.Gpu
                 g.VsRead(10, drops); g.VsRead(11, alive); g.PsRead(0, veil); g.Pipeline(fullVs, overSkyPs, over, always, twoSided); g.Draw(3);
                 g.PsRead(0, null); g.Pipeline(dropVs, dropSkyPs, over, test, twoSided); g.DrawIndirect(count, 32);
             }
-            sprayed = poured = false; g.PsRead(1, null); g.PsRead(5, null); g.PsRead(6, null); g.VsRead(10, null); g.VsRead(11, null); for (int i = 16; i < 20; i++) { g.PsRead(i, null); g.VsRead(i, null); }
+            sprayed = poured = false; g.PsRead(1, null); g.PsRead(5, null); g.PsRead(6, null); g.VsRead(10, null); g.VsRead(11, null); for (int i = 16; i < 24; i++) { g.PsRead(i, null); g.VsRead(i, null); }
             if (learn) LearnSky(input, t);
         }
 
@@ -343,6 +343,10 @@ namespace FtdWaterRealism.Gpu
             g.VsRead(2, around);
             g.PsRead(1, sceneDepth); g.PsRead(2, around); g.PsRead(3, ripple[0]); g.PsRead(4, ripple[1]); g.PsRead(5, foam); g.PsRead(6, sky);
             if (input.DrawSea) MeshWaves();
+            bool tell = input.Depths != IntPtr.Zero; if (tell && (depths == null || depthsOf != input.Depths)) { depths?.Dispose(); depths = g.WrapTarget(depthsOf = input.Depths, Format.R32F); }
+            tell = tell && depths!.Width == t.ColourDesc.Width && depths.Height == t.ColourDesc.Height;
+            if (tell) { g.Targets(depths, null); g.Pipeline(fullVs, seenPs, solid, always, twoSided); g.Draw(3); }
+            tell &= !below;
             Clock.Mark("copy");
             var far = Flipped(f.ViewProj) ? cullA : cullB; // draw only the far sides of the box, whichever way up the picture is
             g.CopyColour(scene!, t); g.PsRead(0, scene);
@@ -356,13 +360,14 @@ namespace FtdWaterRealism.Gpu
             if (input.DrawDeck)
                 Each(input, b =>
                 {
-                    g.VsRead(7, b.Deck); g.VsRead(8, b.Bed); g.VsRead(13, b.Face);
+                    g.VsRead(5, foam); g.VsRead(7, b.Deck); g.VsRead(8, b.Bed); g.VsRead(13, b.Face);
                     g.Pipeline(deckVs, deckPs, solid, near, twoSided, 5); g.Draw(2 * b.Width, b.Length - 1);
                 }, t);
             if (input.DrawDeck) { Pour(input, fallPs, t); if (below) Pour(input, fallSkyPs, t); }
             shown = f; poured = input.DrawDeck && !below;
             Clock.Mark("draw deck");
             sprayed = false;
+            if (tell) { g.CopyDepth(sceneDepth!, t); g.Targets(depths, null); g.Pipeline(fullVs, seenSeaPs, solid, always, twoSided); g.Draw(3); g.Targets(t, true); }
             if (input.DrawSpray && !freshDrops)
             {
                 // Clouds of spray are soft, so half the resolution is enough. Their thickness adds up first and is lit and laid over the picture once.
@@ -378,9 +383,11 @@ namespace FtdWaterRealism.Gpu
                 if (below) { g.Pipeline(dropVs, dropSkyPs, over, test, twoSided); g.DrawIndirect(count, 32); }
                 sprayed = !below;
             }
-            for (int i = 0; i < 20; i++) { if (i == 15) continue; g.PsRead(i, null); g.VsRead(i, null); }
+            for (int i = 0; i < 24; i++) { if (i == 15) continue; g.PsRead(i, null); g.VsRead(i, null); }
             Clock.Mark("draw spray");
         }
+
+        private Resource? depths; private IntPtr depthsOf;
 
         // The sea is one sheet that passes through every ship. This tells its pixels, and the spray, where a ship keeps them out.
         private void Holds(FrameInput input)
@@ -388,12 +395,14 @@ namespace FtdWaterRealism.Gpu
             HullsData h = default;
             for (int c = 0; c < MaxCrafts; c++)
             {
-                var b = input.Crafts[c]; var inside = b?.Inside; g.PsRead(16 + c, inside); g.VsRead(16 + c, inside); if (b == null || inside == null) continue;
+                var b = input.Crafts[c]; var inside = b?.Inside; g.PsRead(16 + c, inside); g.VsRead(16 + c, inside); g.PsRead(20 + c, input.DrawDeck ? b?.Bed : null); if (b == null) continue; // nothing bound reads as open to the sea
                 var p = input.Poses[c]; var m = b.Map; float* v = h.V + c * 20;
                 v[0] = p.Rx; v[1] = p.Ry; v[2] = p.Rz; v[3] = p.Px; v[4] = p.Ux; v[5] = p.Uy; v[6] = p.Uz; v[7] = p.Py; v[8] = p.Fx; v[9] = p.Fy; v[10] = p.Fz; v[11] = p.Pz;
-                v[12] = m.OriginX; v[13] = m.OriginZ; v[14] = m.Size; v[15] = b.Floor; v[16] = m.Width; v[17] = m.Length;
+                v[12] = m.OriginX; v[13] = m.OriginZ; v[14] = m.Size; v[15] = b.Floor; v[16] = m.Width; v[17] = m.Length; v[19] = input.DrawDeck ? b.Fine : 0; // without water on deck the sea is not to be left out there
                 float x = input.Data.Eye.X - p.Px, y = input.Data.Eye.Y - p.Py, z = input.Data.Eye.Z - p.Pz;
-                if (b.Room(x * p.Rx + y * p.Ry + z * p.Rz, x * p.Ux + y * p.Uy + z * p.Uz, x * p.Fx + y * p.Fy + z * p.Fz) == 2) h.V[18] = 1f;
+                // Under a roof, or deep in a shaft or a hold that is open at the top. The eye of someone who stands behind a bulwark is outside.
+                float right = x * p.Rx + y * p.Ry + z * p.Rz, up = x * p.Ux + y * p.Uy + z * p.Uz, ahead = x * p.Fx + y * p.Fy + z * p.Fz; int room = b.Room(right, up, ahead);
+                if (room == 2 || room == 1 && b.Room(right, up + 2.5f, ahead) > 0) h.V[18] = 1f;
             }
             g.Upload(hullsCb, h); g.Constant(3, hullsCb);
         }
