@@ -17,6 +17,19 @@ PlumeV PlumeVertex(uint v : SV_VertexID)
     o.lampA = Lamplight(u.A.xyz); o.lampB = Lamplight(u.B.xyz); return o;
 }
 
+// One view ray and the tube it goes through.
+struct Line { float3 from, ray, axis; float atA, byA, atB, byB, fine, vague; }; // metres past the first plane and before the second, and how they change along the ray; repeats of the noise per pixel one metre away, and per step
+// What is at one point of it. s: share of the way between the planes, r: radius there, o: place in radii, q: its square. shape above 0 is smoke.
+struct Bit { float s, r, q, age, bend, n1, n, soft, shape, old; float3 o, at; };
+Bit Look(Puff u, Line l, float t)
+{
+    Bit b = (Bit)0; float da = max(l.atA + l.byA * t, 0), db = max(l.atB + l.byB * t, 0); b.s = da / max(da + db, 1e-4); b.r = lerp(u.A.w, u.B.w, b.s); float3 p = l.from + l.ray * t; b.o = (p - l.axis * b.s) / b.r; b.q = dot(b.o, b.o); b.shape = -0.05; if (b.q >= 1 || Sea.z > 0.5 && Sea.w < 0.5 && u.A.y + p.y < Sea.x) return b;
+    b.age = lerp(u.RootA.w, u.RootB.w, b.s); b.old = saturate(b.age / u.Tint.w); b.at = (lerp(u.RootA.xyz, u.RootB.xyz, b.s) + b.o * b.r) * u.Look.x; b.at.y -= b.age * 0.035; // it rolls on as it hangs
+    b.soft = max(saturate(l.fine * t * 16 - 0.2), saturate(l.vague * 3.5 - 0.35)); // lumps smaller than a pixel would only sparkle, and those finer than a step show as grain
+    b.bend = Noise.SampleLevel(Wrap, b.at * 0.55, 0) - 0.5; b.n1 = lerp(Noise.SampleLevel(Wrap, b.at + b.bend * 0.16, 0), 0.5, b.soft * 0.8); float n2 = lerp(Noise.SampleLevel(Wrap, b.at * 2.6 + b.bend * 0.3 + 0.37, 0), 0.5, max(saturate(l.fine * t * 14 - 0.4), saturate(l.vague * 9 - 0.35))); b.n = b.n1 * 0.66 + n2 * 0.34;
+    b.shape = (1 - b.q) * 1.30 + 0.22 - (1 - b.n) * (1.05 + 0.35 * b.old) + b.bend * 0.55; return b;
+}
+
 struct PlumeO { float4 colour : SV_Target0, far : SV_Target1; };
 //! ps_5_0 PlumePixel
 PlumeO PlumePixel(PlumeV i)
@@ -31,21 +44,26 @@ PlumeO PlumePixel(PlumeV i)
     if (abs(byB) > 1e-5) { float t = -atB / byB; if (byB > 0) near = max(near, t); else far = min(far, t); } else if (atB < 0) discard;
     if (far <= near) discard;
 
-    int steps = (int)max(u.Look.z, 3); float step = (far - near) / steps, t = near + step * Dither(i.clip.xy + March.z * 5.3), through = 1, walk = 0, grain = u.Look.x; float3 sum = 0;
-    float ahead = dot(ray, Sun.xyz) * 0.5 + 0.5; float3 sun = SunLight.rgb * (1.5 + 1.3 * pow(saturate(ahead), 8)), tint = u.Tint.rgb; float fine = grain * 2 * March.y / (Screen.y * length(ViewProj[1].xyz)); // repeats of the noise per pixel, one metre away
-    for (int k = 0; k < steps && through > 0.02; k++, t += step)
+    // As many steps as the ray has smoke to cross: Look.z of them for the whole width. Its pieces share a ray, so together they do not cost more than one that is as long.
+    int steps = (int)max(ceil(u.Look.z * (far - near) / (2 * wide)), 3); float step = (far - near) / steps, first = step * Dither(i.clip.xy + March.z * 5.3), t = near, last = near, through = 1, walk = 0, seen = 0; float3 sum = 0; bool inside = false; float4 was = 0; // light and thickness at the last sample. The mean of two neighbours counts for the way between them, so it hardly matters where a ray began. The first and the last one lie on the ends, where the next piece goes on
+    Line l; l.from = from; l.ray = ray; l.axis = axis; l.atA = atA; l.byA = byA; l.atB = atB; l.byB = byB; l.fine = u.Look.x * 2 * March.y / (Screen.y * length(ViewProj[1].xyz)); l.vague = u.Look.x * 2 * wide / max(u.Look.z, 3);
+    float ahead = dot(ray, Sun.xyz) * 0.5 + 0.5; float3 sun = SunLight.rgb * (1.5 + 1.3 * pow(saturate(ahead), 8)), tint = u.Tint.rgb;
+    float4 cloud = Far.Load(int3(i.clip.xy, 0)); float middle = cloud.x / max(cloud.w, 1e-3), blur = 4 + 3 * cloud.z / max(cloud.w, 1e-3) + step; // the smoke of a blast has no sharp front, so a plume sinks into it over some metres, more where that smoke is thin
+    for (int k = 0; k <= steps + 1 && through > 0.02; k++)
     {
-        float da = max(atA + byA * t, 0), db = max(atB + byB * t, 0), s = da / max(da + db, 1e-4), r = lerp(u.A.w, u.B.w, s); float3 p = from + ray * t, o = (p - axis * s) / r; float q = dot(o, o); if (q >= 1 || Sea.z > 0.5 && Sea.w < 0.5 && u.A.y + p.y < Sea.x) continue;
-        float age = lerp(u.RootA.w, u.RootB.w, s), old = saturate(age / u.Tint.w); float3 at = (lerp(u.RootA.xyz, u.RootB.xyz, s) + o * r) * grain; at.y -= age * 0.035; // it rolls on as it hangs
-        float soft = saturate(fine * t * 16 - 0.2); // lumps smaller than a pixel would only sparkle
-        float bend = Noise.SampleLevel(Wrap, at * 0.55, 0) - 0.5, n1 = lerp(Noise.SampleLevel(Wrap, at + bend * 0.16, 0), 0.5, soft * 0.8), n2 = lerp(Noise.SampleLevel(Wrap, at * 2.6 + bend * 0.3 + 0.37, 0), 0.5, saturate(fine * t * 14 - 0.4)), n = n1 * 0.66 + n2 * 0.34;
-        float shape = (1 - q) * 1.30 + 0.22 - (1 - n) * (1.05 + 0.35 * old) + bend * 0.55, dense = saturate(shape * (3.4 - 1.3 * old)) * lerp(u.CutA.w, u.CutB.w, s) * 1.9 * saturate((t - 0.4) / 3) * (u.Look.y > 0 ? smoothstep(0, 1, age * u.Look.w * 0.6) : 1); /* what still glows is hardly smoke yet */ if (dense < 1e-3) continue;
-        // How much smoke lies towards the sun: out to the skin of the tube, and one look at the lumps on that side.
-        float oS = dot(o, Sun.xyz), out1 = (sqrt(max(oS * oS + 1 - q, 0)) - oS) * r, lump = Noise.SampleLevel(Wrap, at + bend * 0.16 + Sun.xyz * 0.055, 0), relief = lerp(saturate(0.66 + (n1 - lump) * 3.4 + shape * 0.12), 0.72, soft), deep = dense * out1 * (0.35 + 0.5 * lump);
-        float3 day = sun * (0.80 * exp(-deep) + 0.26 * exp(-deep * 0.22)) * relief, sky = Ambient.rgb * (0.62 + 0.30 * o.y * saturate(1.5 - q * 0.2)) * (0.45 + 0.55 * relief) * (0.55 + 0.45 * exp(-dense * r * 0.35 * (1 - q)));
-        float hot = u.Look.y * exp(-age * u.Look.w) * saturate(1.25 - q); float3 colour = tint * (day + sky + lerp(i.lampA, i.lampB, s) * 0.35) + Glow(900 + 900 * hot) * hot * (0.3 + 1.1 * n);
-        float gone = 1 - exp(-dense * step); sum += colour * gone * through; walk += t * gone * through; through *= 1 - gone;
+        t = k == 0 ? near : min(near + first + step * (k - 1), far); Bit b = Look(u, l, t); bool now = b.shape > 0; float from2 = last, to = t; float4 is = 0;
+        // Find where the ray went in or came out. Without this every pixel does so at another depth, which shows as a pattern on the smoke.
+        if (k > 0 && now != inside) { float lo = now ? last : t, hi = now ? t : last; for (int j = 0; j < 4; j++) { float mid = (lo + hi) * 0.5; if (Look(u, l, mid).shape > 0) hi = mid; else lo = mid; } if (now) from2 = hi; else to = hi; }
+        if (now)
+        {
+            float dense = saturate(b.shape * (3.4 - 1.3 * b.old)) * lerp(u.CutA.w, u.CutB.w, b.s) * 1.9 * saturate((t - 0.4) / clamp(2 + 2.5 * b.r, 3, 14)) /* wide smoke is a wall before the eye, a thin trail is not */ * (u.Look.y > 0 ? smoothstep(0, 1, b.age * u.Look.w * 0.6) : 1); // what still glows is hardly smoke yet
+            // How much smoke lies towards the sun: out to the skin of the tube, and one look at the lumps on that side.
+            float oS = dot(b.o, Sun.xyz), out1 = (sqrt(max(oS * oS + 1 - b.q, 0)) - oS) * b.r, lump = Noise.SampleLevel(Wrap, b.at + b.bend * 0.16 + Sun.xyz * 0.055, 0), relief = lerp(saturate(0.66 + (b.n1 - lump) * 3.4 + b.shape * 0.12), 0.72, b.soft), deep = dense * out1 * (0.35 + 0.5 * lump);
+            float3 day = sun * (0.80 * exp(-deep) + 0.26 * exp(-deep * 0.22)) * relief, sky = Ambient.rgb * (0.62 + 0.30 * b.o.y * saturate(1.5 - b.q * 0.2)) * (0.45 + 0.55 * relief) * (0.55 + 0.45 * exp(-dense * b.r * 0.35 * (1 - b.q)));
+            float hot = u.Look.y * exp(-b.age * u.Look.w) * saturate(1.25 - b.q); is = float4(tint * (day + sky + lerp(i.lampA, i.lampB, b.s) * 0.35) + Glow(900 + 900 * hot) * hot * (0.3 + 1.1 * b.n), 1) * dense;
+        }
+        float4 mean = (was + is) * 0.5; float span = to - from2, gone = (1 - exp(-mean.a * span)) * through, at = (from2 + to) * 0.5, open = gone * (1 - cloud.w * smoothstep(-0.5, 0.5, (at - middle) / blur)); // the cloud hides what lies behind it, step by step
+        sum += mean.rgb / max(mean.a, 1e-4) * open; walk += at * open; seen += open; through -= gone; was = is; inside = now; last = t;
     }
-    float seen = 1 - through; if (seen < 0.003) discard; float dist = walk / seen, clear = Clear(dist); float4 cloud = Far.Load(int3(i.clip.xy, 0)); float open = 1 - cloud.w * saturate((dist - cloud.x / max(cloud.w, 1e-3)) / 3 + 0.5);
-    PlumeO e; e.colour = float4(lerp(Fog.rgb * seen, sum, clear), seen) * open; e.far = float4(walk, 0, 0, seen) * open; return e;
+    if (seen < 0.003) discard; PlumeO e; e.colour = float4(lerp(Fog.rgb * seen, sum, Clear(walk / seen)), seen); e.far = float4(walk, 0, 0, seen); return e;
 }

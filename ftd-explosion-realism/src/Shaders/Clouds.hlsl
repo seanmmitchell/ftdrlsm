@@ -8,7 +8,7 @@ RWByteAddressBuffer Scratch : register(u3);
 Texture2D<float4> Scene : register(t4);
 Texture2D<float> SceneDepth : register(t5);
 Texture2D<float4> Half : register(t6);         // rgb times cover, cover
-Texture2D<float4> HalfFar : register(t7);      // distance times cover, how much of it are flames of lasting fires, -, cover
+Texture2D<float4> HalfFar : register(t7);      // distance times cover, how much of it are flames of lasting fires, how deep the smoke of a cloud is times cover, cover
 
 // Repeating noise with rounded lumps: one minus the distance to the nearest of some random points, in three sizes.
 float Lumps(float3 p, int n)
@@ -117,7 +117,7 @@ MarchOut MarchPixel(BoxV i)
     float3 inv = 1 / (abs(ray) < 1e-5 ? 1e-5 : ray), a = (r.low - from) * inv, b = (r.low + r.size - from) * inv, near3 = min(a, b), far3 = max(a, b);
     float near = max(max(near3.x, near3.y), max(near3.z, 0)), far = min(min(far3.x, far3.y), min(far3.z, stop)); if (far <= near) discard;
     // Long steps through empty air, short ones as soon as there is gas. Opaque smoke ends the ray soon after.
-    float steps = max(r.c.Build.y, 4), coarse = max(far - near, length(r.size) * 0.4) / steps * 1.9, fine = coarse * 0.24, step = coarse, t = near + coarse * Dither(i.clip.xy + March.z * 5.3), was = near, under = -0.5, through = 1, way = 0; float3 sum = 0;
+    float steps = max(r.c.Build.y, 4), coarse = max(far - near, length(r.size) * 0.4) / steps * 1.9, fine = coarse * 0.24, step = coarse, t = near + coarse * Dither(i.clip.xy + March.z * 5.3), was = near, under = -0.5, through = 1, way = 0, way2 = 0; float3 sum = 0;
     float3 sun = SunLight.rgb * (0.8 + 0.9 * pow(saturate(dot(ray, Sun.xyz) * 0.5 + 0.5), 6)) * 3.8; bool inside = false; float3 side = normalize(Sun.xyz + float3(0, 0.7, 0)) * 0.09;
     for (int k = 0; k < (int)steps && t < far && through > 0.02; k++, t += step)
     {
@@ -132,10 +132,10 @@ MarchOut MarchPixel(BoxV i)
         float pale = saturate(g.d.z / g.d.x), sunny = (exp(-l.x * 0.5) * 0.75 + 0.25 / (1 + 0.15 * l.x)) * lerp(relief, 1, 0.3 * pale), open = (exp(-l.y * 0.3) * 0.55 + 0.45 / (1 + 0.12 * l.y)) * lerp(0.15 + 1.1 * g.lump * g.lump, 0.45 + 0.6 * g.lump, 0.7 * pale) * lerp(0.45 + 0.65 * relief, 1, 0.5 * pale);
         // The game adds contrast to the finished picture, so white has to stay well below white here or all its shape is lost. Light of a fire on it stays warm for the same reason.
         float3 colour = body * (sun * sunny * lerp(1, 0.52, pale) + Ambient.rgb * open * lerp(0.62, 0.84, pale) + float3(1, 0.34, 0.07) * l.z * 5 * (1 - 0.8 * pale) + float3(1.6, 0.9, 0.4) * l.w / (1 + 1.3 * l.w * pale) * relief) + Fire(1000 + 1050 * (heat * 1.2 + (g.lump - 0.69) * lerp(-1.3, 0.5, saturate(heat * 2.5 - 1)) + (g.n - 0.69) * 0.4 + g.patch * 0.38) * lerp(0.45, 1, saturate(g.e * 0.35))) * pow(saturate(1.6 - 1.6 * pale), 2); // water puts fire out, smoke with some steam in it does not
-        float gone = 1 - exp(-dense * step); sum += colour * gone * through; way += t * gone * through; through *= 1 - gone;
+        float gone = 1 - exp(-dense * step); sum += colour * gone * through; way += t * gone * through; way2 += (t - near) * (t - near) * gone * through; through *= 1 - gone;
     }
     float seen = 1 - through; if (seen < 0.004) discard;
-    float clear = Clear(way / seen); MarchOut o; o.colour = float4(lerp(Fog.rgb * seen, sum, clear), seen); o.far = float4(way, 0, 0, seen); return o;
+    float clear = Clear(way / seen); MarchOut o; o.colour = float4(lerp(Fog.rgb * seen, sum, clear), seen); float mean = way / seen - near; o.far = float4(way, 0, sqrt(max(way2 / seen - mean * mean, 0)) * seen, seen); /* z: how far it spreads around its middle, for the plumes */ return o;
 }
 
 struct FullV { float4 clip : SV_Position; };

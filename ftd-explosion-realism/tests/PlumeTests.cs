@@ -73,5 +73,19 @@ static class PlumeTests
                 Note($"{q}: changes {seen * 400f / now.Length:0.0} % of the picture, {dark * 400f / now.Length:0.0} % darker"); Check(seen * 4f / now.Length > 0.01f, $"{q}: hardly to be seen"); float left = 0; while (r.Stage.Alive && left < 60) { r.Step(1f / 15f); left += 1f / 15f; } r.Step(); var end = r.Bytes(); r.Background(); Check(end.AsSpan().SequenceEqual(r.Bytes()), $"{q}: something is left");
             }
         });
+
+        Test("smoke: no grain with the camera in it, beside it or above it, even when the budget is gone", () =>
+        {
+            // Rays start elsewhere in every picture. The smoke hardly moves in 0.01 ms, so what differs between two pictures is the grain.
+            using var r = new Rig(g, Quality.High); r.Limits.PlumeBudget = 0.045f; r.Stage.Wind = new V3(3, 0, 1); var smoke = Smoke.Funnel(2f, 1.5f, 14f, new V3(0.60f, 0.55f, 0.42f)); smoke.Grow *= 1.7f;
+            void Smoking(float dt) { r.Stage.Puff(1, new V3(0, 6, 0), new V3(0, 5, 0), smoke); r.Step(dt); }
+            for (int k = 0; k < 14 * 30; k++) { r.Stage.Puff(1, new V3(0, 6, 0), new V3(0, 5, 0), smoke); r.Pass(1f / 30f); } Smoking(1e-5f); Check(r.Picture.PuffCount > 3, $"only {r.Picture.PuffCount} pieces");
+            var u = r.Picture.Puffs[r.Picture.PuffCount / 2]; var mid = new Vector3(u.A.X, u.A.Y, u.A.Z); float wide = u.A.W; var side = Vector3.Normalize(new Vector3(-1, 0, 3));
+            foreach (var (name, eye, look, most) in new[] { ("in it", mid, mid + new Vector3(3, -0.6f, 1), 0.006f), ("beside it", mid + side * wide * 1.3f, mid, 0.014f), ("above it", mid + new Vector3(-4, wide * 1.2f, 0), mid + new Vector3(10, -6, 3), 0.014f) })
+            {
+                r.Eye = eye; r.Look = look; Smoking(1e-5f); var a = r.Pixels(); Smoking(1e-5f); var b = r.Pixels(); var empty = r.Empty(); foreach (float v in b) Check(v >= -0.0005f && v < 16f, $"{name}: value {v}");
+                float seen = Rig.Differ(b, empty, 160).mean, grain = Rig.Differ(a, b, 160).mean; Note($"{name}: grain {grain:F4}, smoke changes the picture by {seen:F2}"); Check(seen > 0.05f, $"{name}: no smoke to be seen"); Check(grain < most, $"{name}: grain {grain:F4}");
+            }
+        });
     }
 }
