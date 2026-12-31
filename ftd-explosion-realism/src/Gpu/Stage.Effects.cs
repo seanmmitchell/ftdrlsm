@@ -7,7 +7,7 @@ namespace FtdExplosionRealism.Gpu
     public sealed partial class Stage
     {
         // Cloud and Stamp name the cloud that births are tied to. When its slot was given away, the rest is not born.
-        private struct Wave { public V3 At, Side; public float Radius, Old, Size, Strength, Damp, Seed, Age, OverSea; public int Cloud; public uint Stamp, Kick; public bool Used; }
+        private struct Wave { public V3 At, Side; public float Radius, Old, Size, Strength, Damp, Seed, Age, OverSea, Blew; /* how far it has pushed plumes */ public int Cloud; public uint Stamp, Kick; public bool Used; }
         private struct Trace { public V3 At; public float Age, Life, Size, Depth, Foam, Patch, PatchPower; public int Cloud, Done; public uint Stamp, Seed; public bool Used; }
         private struct Piece { public V3 Last; public float Since; public bool Used; }
 
