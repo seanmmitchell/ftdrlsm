@@ -21,8 +21,8 @@ namespace FtdExplosionRealism.Gpu
     /// </summary>
     public sealed partial class Stage
     {
-        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop.</summary>
-        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop; public Pose Pose; public V3 Speed; public bool Open; }
+        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop. Ball: how far its gas has pushed the smoke of plumes, Stirred: the size with which it stirred them.</summary>
+        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop, Ball, Stirred; public Pose Pose; public V3 Speed; public bool Open; }
         /// <summary>Spent and Life: age and end. Late: since its grid was built. Calm: since its last blast. Size: what Look.x moves towards.</summary>
         private struct Body { public Cloud Data; public float Life, Spent, Late, Calm, Size; public int Side, X, Y, Z; public bool Used, Built; }
 
@@ -239,6 +239,9 @@ namespace FtdExplosionRealism.Gpu
 
         // ---- how a blast looks ----
 
+        /// <summary>Radius of the ball of gas when it has swollen, in sizes of the blast.</summary>
+        private static float Swells(Cause c) => c switch { Cause.Flak => 0.75f, Cause.Fuel => 1.1f, _ => 0.95f };
+
         private void Fireball(in Live l)
         {
             var b = l.Blast; if (b.Medium != Medium.Deep) Burst(l.Cloud, b, b.At, b.Size, b.Seed); // what a deep blast shows is water
@@ -251,7 +254,7 @@ namespace FtdExplosionRealism.Gpu
         private void Burst(int cloud, in Blast b, V3 at, float s, uint seed)
         {
             if (!HasGrid(cloud)) return; bool wet = b.Medium == Medium.Sea, half = b.Normal.Length > 0.5f || wet;
-            float wide = b.Cause switch { Cause.Flak => 0.75f, Cause.Fuel => 1.1f, _ => 0.95f }, heat = b.Cause switch { Cause.Flak => 1.1f, Cause.Fuel => 1.25f, Cause.Magazine => 1.6f, _ => 1.4f }, soot = b.Cause switch { Cause.Fuel => 110f, Cause.Magazine => 95f, _ => 75f };
+            float wide = Swells(b.Cause), heat = b.Cause switch { Cause.Flak => 1.1f, Cause.Fuel => 1.25f, Cause.Magazine => 1.6f, _ => 1.4f }, soot = b.Cause switch { Cause.Fuel => 110f, Cause.Magazine => 95f, _ => 75f };
             int n = (int)(MathF.Min(40f + 15f * s * s, 5200f) * fine); if (n < 8) n = 8; float r = s * 0.22f, brake = 22f / MathF.Sqrt(s), lump = 2.6f * r / MathF.Pow(half ? n * 2f : n, 1f / 3f), last = b.Cause == Cause.Fuel ? 1.35f : b.Cause == Cause.Flak ? 0.7f : 1f; if (wet) last *= 0.8f;
             Emit(cloud, Kind.Smoke, Shape.Ball, n, new F4(Local(cloud, at), r), new F4(b.Normal.Unit(V3.Up), half ? 1f : 2f), new F4(0f, (s * wide - r) * brake, s * 0.12f, 0.02f), new F4(b.Carry, brake),
                 new F4(lump * 0.75f, lump * 1.5f, (3f + s * 0.42f) * last, (5f + s * 0.95f) * last), new F4(wet ? heat * 0.95f : heat, (wet ? 0.35f : 1f) * soot * s * s / n, wet ? 0.42f : 0f, b.Medium == Medium.Ground ? 0.45f : 0f), seed);
