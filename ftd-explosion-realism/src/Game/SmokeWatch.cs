@@ -31,7 +31,7 @@ namespace FtdExplosionRealism.Game
         /// <summary>One particle system for all engines, or all steam vents. The game moves it to each opening in turn and lets one particle out.</summary>
         private sealed class Shared { public ParticleSystem System = null!; public ParticleSystemRenderer? Skin; public bool Steam; public float Read; }
 
-        /// <summary>An opening of an engine, or a few that lie close together, found through the particles that came out of it.</summary>
+        /// <summary>An opening of an engine or a steam vent, or a few that lie close together, found through the particles that came out of it.</summary>
         private struct Vent { public MainConstruct Of; public Vector3 Local, Way; public float Rate, Last, Spread, Size, Floor; public int Key, Count; public bool Steam, Dry; }
 
         private const int Most = 112, MostVents = 64; private const float Close = 1.7f, ReadEvery = 0.1f, LookEvery = 0.2f;

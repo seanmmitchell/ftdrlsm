@@ -18,7 +18,7 @@ StructuredBuffer<Drop> Drops : register(t10);
 StructuredBuffer<uint> Alive : register(t11);
 Texture2D<float4> SprayTex : register(t0);
 StructuredBuffer<float4> Edges : register(t12); // local position of the lip, w: 0..3 for +x -x +z -z
-// Tile is anisotropic, which needs screen derivatives: only for Sample. Wrap is for SampleLevel.
+// Tile is anisotropic, which needs derivatives, so it is meant for Sample and SampleGrad. Wrap is for SampleLevel.
 SamplerState Smooth : register(s0), Tile : register(s1), Sharp : register(s2), Wrap : register(s3);
 #include "Caps.hlsli"
 static const float PATCH_A = 61, PATCH_B = 7.9;

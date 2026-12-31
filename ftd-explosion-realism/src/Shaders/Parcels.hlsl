@@ -99,7 +99,7 @@ float3 Air(Cloud c, Cap k, Parcel p, float3 at)
     for (uint a = 0; a < 3; a++) { Reach[r + a] = 0x3fffffff; Reach[r + 3 + a] = -1073741823; }
     Cloud c = Clouds[id.x]; if (c.Place.w <= 0) { BoxesOut[id.x * 2] = 0; BoxesOut[id.x * 2 + 1] = 0; return; }
     Cap k = CapOf(id.x, c); float dt = Step.x, s = max(c.Look.x, 1), warm = c.Floor.w;
-    // Lifted by its warmth, held back by the air it pushes aside. It takes in air on the way, so it grows by a fifth of its climb.
+    // Lifted by its warmth, held back by the air it pushes aside. It takes in air on the way, so it grows by a quarter of its climb.
     float want = sqrt(G * k.radius * warm) * 0.55 * c.Floor.x; if (warm < 0.08) want = 0.8 * sqrt(s) * exp(-c.Origin.w * 2.5 / (4 + s)) * c.Floor.x; // without a cap this only carries the noise along with the smoke
     k.rise += (want - k.rise) * (1 - exp(-dt * 1.6 * sqrt(G / k.radius)));
     k.radius += ((s * 1.08 - k.radius) * (k.radius < s * 1.08 ? 1 - exp(-dt * 22 / sqrt(s)) : 0)) + 0.26 * k.rise * dt;

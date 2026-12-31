@@ -130,7 +130,8 @@ static unsafe class PictureTests
         Test("picture: eight pictures in turn, as the game uses them, look the same as one", () =>
         {
             using var one = new Rig(g, Quality.Low); using var turn = new Rig(g, Quality.Low); using var twin = new Rig(g, Quality.Low); var slots = Enumerable.Range(0, 8).Select(_ => new Picture()).ToArray(); foreach (var x in new[] { one, turn, twin }) x.Stage.Begin(Rig.Blast(0, 6, 0, 10)); one.Describe(); float mist = 0f;
-            for (int i = 0; i < 14; i++) { turn.Picture = slots[i % 8]; one.Step(); turn.Step(); twin.Step(); mist = MathF.Max(mist, turn.Picture.Fronts[0].Wave.W); float most = Rig.Differ(one.Pixels(), turn.Pixels(), 160).most, chance = Rig.Differ(one.Pixels(), twin.Pixels(), 160).most; Check(most <= 2f * chance + 0.004f, $"picture {i} differs by {most:F4}, two alike by {chance:F4}"); } // a card adds up in no fixed order, so two alike need not agree to the last digit Check(mist > 0.05f, "no mist behind the wave, so this proves nothing");
+            for (int i = 0; i < 14; i++) { turn.Picture = slots[i % 8]; one.Step(); turn.Step(); twin.Step(); mist = MathF.Max(mist, turn.Picture.Fronts[0].Wave.W); float most = Rig.Differ(one.Pixels(), turn.Pixels(), 160).most, chance = Rig.Differ(one.Pixels(), twin.Pixels(), 160).most; Check(most <= 2f * chance + 0.004f, $"picture {i} differs by {most:F4}, two alike by {chance:F4}"); } // a card adds up in no fixed order, so two alike need not agree to the last digit
+            Check(mist > 0.05f, "no mist behind the wave, so this proves nothing");
         });
 
         Test("picture: fire is brighter than the sky, soot is darker, steam is not grey", () =>

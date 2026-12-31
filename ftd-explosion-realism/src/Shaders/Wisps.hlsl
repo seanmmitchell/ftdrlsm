@@ -81,7 +81,7 @@ uint Move(uint slot0) // 1: to be drawn
         p.size += dt * (p.heat < 0 ? 0.15 + 0.012 * length(p.v) + 0.9 * saturate(p.age / p.life * 1.6 - 0.4) : (0.4 + 0.5 * p.heat + 0.02 * length(p.v)) * (0.6 + size * 0.05)); p.heat *= exp(-dt * (p.heat > 0 ? 3.5 : 0.22));
         if (Wavy(c)) { float now = Under(c, p.p, 1); if (rides && dt > 0) p.p.y = now + Ride(p.p.y - low, now - low, Hold(c)); low = now; }
         if (c.Floor.z > 0 && p.p.y < low + p.size * 0.2) { p.p.y = low + p.size * 0.2; p.v = float3(p.v.x * 0.9, 0, p.v.z * 0.9); p.mass *= exp(-(3 + 3 * heavy) * dt); /* it thins out but lives on: a ribbon whose lower points died would hang in the air with a straight edge */ }
-        // Shade and glow of the cloud it hangs in.
+        // Shade of the cloud it hangs in.
         float3 low = BoxesNow[slot * 2].xyz, unit = (p.p - low) / max(BoxesNow[slot * 2 + 1].xyz - low, 1e-3); if (dt > 0) p.light = 1; // a paused game changes nothing
         if (dt > 0 && c.Origin.w > 0.15 && all(saturate(unit) == unit)) { float3 all3; LightMap.GetDimensions(all3.x, all3.y, all3.z); p.light = LightMap.SampleLevel(Smooth, (c.Place.xyz * 0.5 + clamp(unit * c.Place.w * 0.5, 0.5, c.Place.w * 0.5 - 0.5)) / all3, 0).xy; p.light = float2(exp(-p.light.x * 0.5) * 0.75 + 0.25 / (1 + 0.15 * p.light.x), exp(-p.light.y * 0.3) * 0.55 + 0.45 / (1 + 0.12 * p.light.y)); } // as in MarchPixel
         draw = Link(p) != CHAIN;
@@ -99,7 +99,7 @@ groupshared uint shown[64];
 // ---- drawing ----
 StructuredBuffer<Parcel> List : register(t0);
 StructuredBuffer<uint> Shown : register(t1);
-Texture2D<float4> Far : register(t8);        // copy of the distances of the clouds
+Texture2D<float4> Far : register(t8);        // distances of clouds, plumes and flames
 
 struct WispV
 {

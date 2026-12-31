@@ -4,7 +4,7 @@
 #include "Effects.hlsli"
 RWTexture3D<float4> FuelOut : register(u0);
 Texture3D<float4> Fuel : register(t0);       // flame (1 at the foot, 0 where it ends), smoke above it, embers at the foot
-Texture2D<float4> Far : register(t8);        // distances of the clouds
+Texture2D<float4> Far : register(t8);        // distances of clouds and plumes
 static const float3 CELLS = float3(24, 32, 24);
 
 //! cs_5_0 Kindle

@@ -9,7 +9,8 @@ using UnityEngine.Rendering;
 namespace FtdExplosionRealism.Game
 {
     /// <summary>
-    /// Connects BlastGpu to the game's camera. The render thread calls Render once per submitted picture. Nothing here or in
+    /// Connects BlastGpu to the game's camera. The render thread calls Render once per submitted picture,
+    /// and once more before the sea is drawn if there are marks or lamps on it. Nothing here or in
     /// a constructor may use the device context: with a window, the game renders on another thread.
     /// </summary>
     internal sealed class GpuHost

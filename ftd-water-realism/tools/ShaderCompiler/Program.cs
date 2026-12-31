@@ -1,5 +1,5 @@
-// Compiles src/Shaders with the shader compiler that ships with Windows.
-// An entry point is marked by a comment above it:  //! cs_5_0 SeaStep
+// Compiles all shaders of a folder with the shader compiler that ships with Windows. ShaderCompiler <shader folder> <output folder>
+// An entry point is marked by a comment above it:  //! cs_5_0 SeaHull
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 

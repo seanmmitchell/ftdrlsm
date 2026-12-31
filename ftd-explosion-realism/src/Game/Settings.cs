@@ -11,13 +11,13 @@ namespace FtdExplosionRealism.Game
     {
         public bool Enabled = true;
         public Quality Quality = Quality.High;
-        /// <summary>Multiplies the number of parcels and sparks, 0.25 to 2. The ceilings stay.</summary>
+        /// <summary>Multiplies the number of parcels, sparks and pieces, 0.25 to 2. The ceilings stay.</summary>
         public float Amount = 1f;
-        /// <summary>Let flashes light hull and land through real lights of the game.</summary>
+        /// <summary>Let flashes and fires light hull and land through real lights of the game.</summary>
         public bool Lights = true;
         /// <summary>Blocks that die go to pieces that fly, fall and burn. Off: the game's own single piece.</summary>
         public bool Pieces = true;
-        /// <summary>Smoke of missiles, jets, engines and steam vents hangs in the air as solid plumes. Off: the game's own flat pictures.</summary>
+        /// <summary>Smoke of missiles, jets, engines, smoke generators and steam vents hangs in the air as solid plumes. Off: the game's own flat pictures.</summary>
         public bool Smoke = true;
         /// <summary>Fires on craft are ours. Off: the game's own flames.</summary>
         public bool Fires = true;
