@@ -83,12 +83,13 @@ node .agents/scripts/check-agent-docs.mjs    # after changing agent docs or revi
   A GPU fix is confirmed only by a run on the card.
 - Ask before using the card while the user is playing. The water tests leave it alone when they get
   `cpu` after both folders, and the water lab when it gets `cpu=1`. That takes many minutes instead
-  of seconds, so pick tests with `only=` or `part=`:
+  of seconds, so pick tests with `only=`, or run `part=1/4` to `part=4/4`. A full pass
+  needs all four, and a part does not count the tests it leaves out:
 
   ```powershell
   .\ftd-water-realism\Build.ps1 -SkipTests
   dotnet build ftd-water-realism\tests\Tests.csproj -c Release
-  dotnet ftd-water-realism\tests\bin\Release\net10.0\Tests.dll <game>\From_The_Depths_Data\Managed ftd-water-realism\build\shaders cpu part=1/4
+  dotnet ftd-water-realism\tests\bin\Release\net10.0\Tests.dll "<game>\From_The_Depths_Data\Managed" ftd-water-realism\build\shaders cpu part=1/4
   ```
 
 - How something looks is judged in the game: the game adds contrast to the finished picture and
