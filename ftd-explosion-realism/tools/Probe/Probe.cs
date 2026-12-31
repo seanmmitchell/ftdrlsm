@@ -279,9 +279,20 @@ namespace ExplosionRealismProbe
         {
             var wish = BrilliantSkies.PlayerProfiles.ProfileManager.Instance.GetModule<BrilliantSkies.PlayerProfiles.MEnvironmentOptions>(); wish.IsWeatherFixed = true; wish.FixedWeather = 0.01f; Weather(0.01f); // the game goes back to the weather of the area unless the player fixes one, and this player is a throwaway
             SetMod(true); AtSpot(new Vector3(48f, 9f, -14f), new Vector3(0f, 9f, 0f)); yield return Pause(5f); Boom(2f, Spot(120f)); yield return Pause(1.5f); /* our mod reads the sun only while something goes on */ object a = Pull(mod, "around"); string Of(string name) { object v = Pull(a, name); return $"{Pull(v, "X"):F3} {Pull(v, "Y"):F3} {Pull(v, "Z"):F3}"; } Say($"sun {Of("sunLight")} from {Of("toSun")}, sky {Of("ambient")}, fog {RenderSettings.fogColor} {RenderSettings.fogDensity}");
-            yield return Film("sunny-sea", () => Boom(12f, Spot(1f))); float calm = waves; waves = 3f; NextSpot(); AtSpot(new Vector3(24f, 11f, -10f), new Vector3(0f, 4f, 0f)); yield return Pause(3f); yield return Film("sunny-storm", () => Boom(12f, Spot(1f))); waves = calm;
+            yield return Film("sunny-sea", () => Boom(12f, Spot(1f))); float calm = waves; waves = 3f; NextSpot(); AtSpot(new Vector3(24f, 11f, -10f), new Vector3(0f, 4f, 0f)); yield return Pause(3f); yield return Sea(); yield return Film("sunny-storm", () => Boom(12f, Spot(Water(Spot(0f)) + 1f))); waves = calm;
             NextSpot(); AtSpot(new Vector3(26f, 9f, -10f), new Vector3(0f, 8f, 0f)); yield return Film("sunny-wet", () => Boom(12f, Spot(-5f)));
             NextSpot(); AtSpot(new Vector3(33f, 32f, -12f), new Vector3(0f, 40f, 0f)); yield return Film("sunny-air", () => Boom(8f, Spot(40f)));
+        }
+
+        private static float Water(Vector3 at, BrilliantSkies.Core.Enumerations.QueryType how = BrilliantSkies.Core.Enumerations.QueryType.AsPerCamera) => BrilliantSkies.Core.UniverseRepresentation.UniMath.MainFrame.GetWaterHeightAtFramePoint(FtdEnvironmentManager.Instance.GetCurrentWaveSettings(), at, how);
+
+        /// <summary>What the waves are like here and what it costs to ask for them. A square of heights, 1 m apart, goes into a file, three times a quarter of a second apart.</summary>
+        private IEnumerator Sea()
+        {
+            var w = FtdEnvironmentManager.Instance.GetCurrentWaveSettings(); Say($"waves: amplitude {w.Amplitude} frequency {w.Frequency} speed {w.Speed} chop {w.Chop} smooth {w.Smooth} octaves {w.VertComplexity} opposing {w.OpposingWaves}");
+            var middle = Spot(0f); var clock = System.Diagnostics.Stopwatch.StartNew(); float sum = 0f; for (int i = 0; i < 4000; i++) sum += Water(middle + new Vector3(i % 63, 0f, i % 61)); Say($"one question to the sea takes {clock.Elapsed.TotalMilliseconds / 4:F3} us (mean height {sum / 4000f:F2}), at the camera {Water(middle):F2}, in full {Water(middle, BrilliantSkies.Core.Enumerations.QueryType.Full):F2}");
+            using (var to = new StreamWriter(Path.Combine(Folder, "sea.txt")))
+                for (int k = 0; k < 3; k++) { middle = Spot(0f); to.WriteLine($"time {Time.time:F4}"); for (int z = -60; z <= 60; z++) to.WriteLine(string.Join(" ", Enumerable.Range(-60, 121).Select(x => Water(middle + new Vector3(x, 0f, z)).ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))); yield return Pause(0.25f); }
         }
 
         private IEnumerator Blasts(bool quick)

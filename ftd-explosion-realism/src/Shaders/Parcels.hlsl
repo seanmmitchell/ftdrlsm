@@ -16,7 +16,7 @@ static const float FINE = 4096; // scratch units per 1/m of extinction
     for (uint e = 0; e < (uint)Count.w; e++)
     {
         Emitter m = Emitters[e]; if (m.Kind >= EMBER || m.Shape > RING || id.x < m.Start || id.x >= m.Start + m.Number) continue;
-        uint i = id.x - m.Start, s = Seed(uint2(i, m.Seed), 1); Parcel p; float a = Random(s), b = Random(s), r = pow(Random(s), 0.3333), brake = m.Carry.w > 0 ? m.Carry.w : 2.5, fast, swell, cool, much = 1;
+        uint i = id.x - m.Start, s = Seed(uint2(i, m.Seed), 1); Parcel p; Cloud c = Clouds[m.Cloud]; float a = Random(s), b = Random(s), r = pow(Random(s), 0.3333), brake = m.Carry.w > 0 ? m.Carry.w : 2.5, fast, swell, cool, much = 1;
         bool ball = m.Shape == BALL && m.Way.w > 0.6; float3 off = Aim(ball ? m.Way.xyz : float3(0, 1, 0), ball ? m.Way.w : 2, s), way = off; p.size = lerp(m.Body.x, m.Body.y, b * b);
         if (ball)
         {   // One body that swells: the further out, the faster. It pushes out in some dozens of round fists with creases between them, which is where the cauliflower comes from.
@@ -26,7 +26,7 @@ static const float FINE = 4096; // scratch units per 1/m of extinction
         }
         else if (m.Shape == RING) { way = Aim(m.Way.xyz, m.Way.w, s); way = normalize(way - m.Way.xyz * dot(way, m.Way.xyz) * 0.8); off = way * m.At.w; uint q = Seed(uint2((atan2(way.z, way.x) + PI) * 2.4, m.Seed), 9); fast = lerp(m.Speed.x, m.Speed.y, sqrt(Random(s))) * (0.45 + 0.85 * Random(q)); /* it runs further in some directions, or it looks like a pill */ swell = 0.15 * fast / brake; cool = 0.5 + 0.5 * a; }
         else { way = Aim(m.Way.xyz, m.Way.w, s); off *= r * m.At.w; off -= m.Way.xyz * dot(off, m.Way.xyz); fast = lerp(m.Speed.y, m.Speed.x, saturate(m.Stuff.x < -0.5 ? 1 - (1 - sqrt(a)) * (1.2 - 0.7 * r * r) : r * r * 0.7 + 0.3 * a)); /* of water little goes high, and only in the middle, so it ends in a point */ swell = (0.12 + 0.10 * a) * (m.Stuff.x < -0.5 ? 0.45 : m.Way.w < 0.03 ? 0.5 : 1) * fast / brake; /* thrown water keeps together, or the column gets a square top, and so does a jet of fire, or it is a ball */ cool = 0.35 + 0.35 * r * r + 0.5 * a; if (m.Stuff.x < -0.5) { float tip = saturate((fast - m.Speed.x) / max(m.Speed.y - m.Speed.x, 0.1)); much = lerp(1.2, 0.4, tip); p.size *= lerp(1, 1.2, tip); } /* what goes highest is thin */ } // a jet: fast and hot in the middle
-        p.p = m.At.xyz + off; p.v = m.Carry.xyz + way * fast + Aim(float3(0, 1, 0), 2, s) * m.Speed.z * Random(s);
+        p.p = m.At.xyz + off; p.p.y = Afloat(c, p.p, m.At.xz, m.Stuff.x); p.v = m.Carry.xyz + way * fast + Aim(float3(0, 1, 0), 2, s) * m.Speed.z * Random(s);
         p.age = -m.Speed.w * Random(s); p.life = lerp(m.Body.z, m.Body.w, Random(s)); p.heat = m.Stuff.x * (0.9 + 0.1 * Random(s)); p.mass = m.Stuff.y * much;
         p.mix = (uint)(saturate(m.Stuff.z) * 255) | (uint)(saturate(m.Stuff.w) * 255) << 8 | (uint)(saturate(cool * 0.7) * 255) << 16;
         p.tag = Tag(m.Cloud, m.Kind, m.Stamp); p.seed = Scramble(s); p.light = m.Kind == SMOKE ? float2(brake, swell) : 1;
@@ -65,7 +65,8 @@ float3 Air(Cloud c, Cap k, Parcel p, float3 at)
     Parcel p = Parcels[id.x]; if (id.x >= (uint)Step.y || p.life <= 0) return;
     if (!Current(p.tag)) { p.life = 0; Parcels[id.x] = p; return; }
     if (KindOf(p.tag) != SMOKE) return; // wisps have a shader of their own
-    uint slot = CloudOf(p.tag); Cloud c = Clouds[slot]; p.age += Step.x;
+    uint slot = CloudOf(p.tag); Cloud c = Clouds[slot]; p.age += Step.x; bool rides = Rides(c, p.heat); float wait = saturate(1 - p.age / max(Step.x, 1e-6)), low = c.Floor.y; // the part of this picture in which it is not born yet
+    if (rides && wait > 0 && Step.x > 0) { float was0 = Under(c, p.p, 0); low = Under(c, p.p, wait); p.p.y = low + Ride(p.p.y - was0, low - was0, Hold(c)); } else if (rides) low = Under(c, p.p, 0); // the sea does not wait for it
     if (p.age > 0)
     {
         if (p.age > p.life) { p.life = 0; Parcels[id.x] = p; return; }
@@ -76,7 +77,8 @@ float3 Air(Cloud c, Cap k, Parcel p, float3 at)
         {
             if (p.heat < 0) p.v.y += p.heat * G * dt; // thrown water: it falls, and the rising fire hardly takes it along
             p.p += p.v * ((1 - keep) / max(p.light.x, 1e-3)) + Air(c, k, p, p.p) * (p.heat < 0 ? 0.25 : 1) * dt; p.v *= keep; if (p.heat > 0) p.heat *= cool;
-            if (c.Floor.z > 0 && p.p.y < c.Floor.y + p.size * 0.4) { p.p.y = c.Floor.y + p.size * 0.4; p.v.y = abs(p.v.y) * 0.1; if (p.heat < -0.3) p.mass *= exp(-2.5 * dt); /* water that is back in the sea is no longer spray */ }
+            if (Wavy(c)) { float now = Under(c, p.p, lerp(wait, 1, (i + 1.0) / n)); if (rides) p.p.y = now + Ride(p.p.y - low, now - low, Hold(c)); low = now; }
+            if (c.Floor.z > 0 && p.p.y < low + p.size * 0.4) { p.p.y = low + p.size * 0.4; p.v.y = abs(p.v.y) * 0.1; if (p.heat < -0.3) p.mass *= exp(-2.5 * dt); /* water that is back in the sea is no longer spray */ }
         }
         float braked = exp(-p.light.x * was) - exp(-p.light.x * p.age); if (p.heat > 0) p.heat *= exp(-0.35 * braked); // gas that swells cools
         p.size += p.light.y * braked + all * (0.10 + (0.02 + 0.10 * saturate(2 * p.age / p.life - 1)) * p.size + /* old smoke spreads into its neighbours rather than end as single balls */ 0.26 * k.rise / k.radius * p.size * saturate(c.Floor.w * 12));
@@ -101,7 +103,7 @@ float3 Air(Cloud c, Cap k, Parcel p, float3 at)
     float want = sqrt(G * k.radius * warm) * 0.55 * c.Floor.x; if (warm < 0.08) want = 0.8 * sqrt(s) * exp(-c.Origin.w * 2.5 / (4 + s)) * c.Floor.x; // without a cap this only carries the noise along with the smoke
     k.rise += (want - k.rise) * (1 - exp(-dt * 1.6 * sqrt(G / k.radius)));
     k.radius += ((s * 1.08 - k.radius) * (k.radius < s * 1.08 ? 1 - exp(-dt * 22 / sqrt(s)) : 0)) + 0.26 * k.rise * dt;
-    float3 fly = WindAt(c, k.at.y) * (1 - exp(-c.Origin.w * 1.5)) + float3(0, k.rise, 0); k.at += fly * dt; if (c.Floor.z > 0) k.at.y = max(k.at.y, c.Floor.y + k.radius * 0.5);
+    float3 fly = WindAt(c, k.at.y) * (1 - exp(-c.Origin.w * 1.5)) + float3(0, k.rise, 0); k.at += fly * dt; if (c.Floor.z > 0) k.at.y = max(k.at.y, Under(c, k.at, 1) + k.radius * 0.5);
     Reach[r + 6] = (int)c.Look.y; for (a = 0; a < 3; a++) Reach[r + 8 + a] = asint(k.at[a]); Reach[r + 11] = asint(k.radius); Reach[r + 12] = asint(k.rise);
     if (c.Build.x < 0) return;
     BoxesOut[o] = float4(k.at, k.radius); BoxesOut[o + 1] = float4(fly, k.rise);

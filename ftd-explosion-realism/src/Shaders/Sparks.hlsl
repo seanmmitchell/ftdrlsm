@@ -13,7 +13,7 @@ Texture2D<float4> HalfFar : register(t7);
 [numthreads(64, 1, 1)] void EmitSparks(uint3 id : SV_DispatchThreadID)
 {
     uint e; if (!Mine(id.x, true, e)) return;
-    Emitter m = Emitters[e]; uint i = id.x - m.Start, s = Seed(uint2(i, m.Seed), 3); Launch l = Throw(m, i); Spark p; p.p = l.p; p.v = l.v; p.size = l.size;
+    Emitter m = Emitters[e]; uint i = id.x - m.Start, s = Seed(uint2(i, m.Seed), 3); Launch l = Throw(m, i); Spark p; p.p = l.p; if (m.Kind == DROP) p.p.y = Afloat(Clouds[m.Cloud], p.p, m.At.xz, -1); p.v = l.v; p.size = l.size;
     p.age = -m.Speed.w * Random(s); p.life = lerp(m.Body.z, m.Body.w, Random(s)); p.heat = m.Stuff.x * (0.7 + 0.3 * Random(s)); p.tag = Tag(m.Cloud, m.Kind, m.Stamp); p.seed = Scramble(s);
     Sparks[(m.First + i) % (uint)Step.z] = p;
 }
@@ -29,14 +29,15 @@ uint Move(uint slot) // 1: to be drawn
         if (kind != SPLASH)
         {
             Fly(p.p, p.v, Drag(p.size), min(Step.x, p.age)); p.heat *= exp(-Step.x * clamp(0.07 / p.size, 0.25, 2.2));
-            if (c.Floor.z > 0 && p.p.y < c.Floor.y)
+            float low = Under(c, p.p, 1); if (c.Floor.z > 0 && p.p.y < low)
             {
-                p.p.y = c.Floor.y;
+                p.p.y = low;
                 if (c.Floor.z > 1.5) { p.v *= float3(0.5, -0.35, 0.5); p.heat *= 0.8; } // off the land it bounces
                 else if (kind == GRIT || p.size < 0.05 && (p.seed & 3)) p.life = 0;       // most small ones just vanish
                 else { p.size = min(0.15 + p.size * 2 + length(p.v) * 0.006, 0.7); p.life = 0.35 + 0.25 * sqrt(p.size); p.age = 0.001; p.v = 0; p.heat = 0; p.tag = p.tag & 0xffff00ff | SPLASH << 8; }
             }
         }
+        else if (Wavy(c)) p.p.y = Under(c, p.p, 1); // its foot stays on the wave
         draw = p.life > 0;
     }
     Sparks[slot] = p; return draw;

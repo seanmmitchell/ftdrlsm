@@ -8,7 +8,7 @@ using FtdExplosionRealism.Gpu;
 sealed unsafe class Rig : IDisposable
 {
     public readonly GpuDevice G; public readonly Limits Limits; public readonly Stage Stage; public readonly BlastGpu Blasts; public Picture Picture = new();
-    public Resource Colour, Depth; public Vector3 Eye = new(40, 12, -15), Look = new(0, 8, 0); public float Time, Seconds = 1f / 60f, Wall, Waves; public bool Flip, Linear = true;
+    public Resource Colour, Depth; public Vector3 Eye = new(40, 12, -15), Look = new(0, 8, 0); public float Time, Seconds = 1f / 60f, Wall, Waves; public bool Known = true; public V3 Moved; public float Storm; /* the game's own waves, this strong. Waves are simpler ones that only the picture shows */ public bool Flip, Linear = true;
     private readonly Resource frame; private readonly ComObject full, ground, solid, write, both;
 
     public Rig(GpuDevice g, Quality q, int w = 160, int h = 100, bool linear = true)
@@ -20,7 +20,12 @@ sealed unsafe class Rig : IDisposable
     public void Resize(int w, int h) { var f = Colour.Desc.Format; Colour.Dispose(); Depth.Dispose(); Colour = G.Texture(w, h, f, target: true); Depth = G.Texture(w, h, Format.R32F, depth: true); }
 
     public void Step(float dt = 1f / 60f) { Pass(dt); Take(); }
-    public void Pass(float dt) { Stage.Step(dt, new V3(Eye.X, Eye.Y, Eye.Z)); Time += dt; }
+    // As the game has them in bad weather. Its numbers for the lattice come from the same formula.
+    public static readonly SwellShape Shape = new((x, y) => { float n = (x * 727.123f + y * 659.827f) * 101f; return n - MathF.Floor(n); });
+    public Swell Swell => new() { Form = new(Storm, 1f, 2f, 2f), Turn = new(0.8f, 0.6f, 2f, 0f), Now = new(3f - Moved.X, -7f - Moved.Z, 40f + Time * 0.3f, Moved.Y), Old = new(0f, 0f, 0f, 1e-7f) };
+    public float Water(float x, float z) => Shape.Height(Swell, x, z, new V3(Eye.X, Eye.Y, Eye.Z));
+
+    public void Pass(float dt) { Time += dt; Stage.Sea(Swell, Storm > 0f && Known ? Shape : null); Stage.Step(dt, new V3(Eye.X, Eye.Y, Eye.Z)); }
     public void Run(float seconds, float dt = 1f / 60f) { for (int n = (int)MathF.Round(seconds / dt); n > 0; n--) Step(dt); }
 
     public void Take(bool draw = true) { Stage.Fill(Picture); Describe(); Background(); if (draw) Blasts.Render(Picture, GpuDevice.TargetOf(Colour, Depth)); G.Unbind(); }

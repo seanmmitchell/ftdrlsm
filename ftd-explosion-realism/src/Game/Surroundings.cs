@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using BrilliantSkies.Core.Enumerations;
 using BrilliantSkies.Core.SeaSurface;
 using BrilliantSkies.Core.UniverseRepresentation;
@@ -21,6 +22,28 @@ namespace FtdExplosionRealism.Game
         public void Look(IEnvironmentManager env, IEnvInputs inputs)
         {
             this.inputs = inputs; var ocean = env.Ocean; waves = inputs.RenderOcean && ocean != null && ocean.Hydrofoam != null ? env.GetCurrentWaveSettings() : null; land = !TerrainReadiness.NoTerrainInThisMode;
+        }
+
+        // ---- waves ----
+        private SwellShape? shape; private Swell swell; private bool asked, trusted; private int looks;
+        private float Calm(Vector3 at) => UniMath.MainFrame.GetWaterHeightAtFramePoint(waves!, at, QueryType.Waveless);
+        /// <summary>
+        /// The waves as numbers for our own copy of the game's formula, which costs next to nothing where a question to the game takes
+        /// 3.5 us. Now and then one place is compared. Should the game or another mod come to use other waves, the sea counts as flat.
+        /// </summary>
+        public void Tell(Stage stage, Vector3 eye)
+        {
+            if (waves == null || !(waves.Amplitude > 0.02f)) { stage.Sea(default, null); return; }
+            if (!asked) { asked = true; try { var m = typeof(WaveQuery).GetMethod("Hash", BindingFlags.Static | BindingFlags.NonPublic) ?? throw new MissingMethodException("WaveQuery", "Hash"); var hash = (Func<Vector2, float, float>)Delegate.CreateDelegate(typeof(Func<Vector2, float, float>), m); shape = new SwellShape((x, y) => hash(new Vector2(x, y), 16f)); } catch (Exception e) when (!(e is OutOfMemoryException)) { Log.Warn("the waves of this game version are unknown, so spray falls onto a flat sea: " + e.Message); } }
+            if (shape == null) { stage.Sea(default, null); return; }
+            float turn = waves.direction * Mathf.Deg2Rad, level = Calm(eye); swell.Form = new F4(waves.Amplitude, waves.frequency, waves.chop, waves.Smooth); swell.Turn = new F4(Mathf.Cos(turn), Mathf.Sin(turn), Mathf.Min(waves.VertComplexity, 8), waves.opposingWaves ? 1f : 0f); swell.Now = new F4(WaveSettings.Shift.x, WaveSettings.Shift.z, waves.Time, level);
+            if (looks % 60 == 0)
+            {
+                float worst = 0f; for (int i = 0; i < (looks == 0 ? 16 : 1); i++) { var at = eye + new Vector3((i % 4 - 2) * 37.3f + looks % 97, 0f, (i / 4 - 2) * 41.9f); worst = Mathf.Max(worst, Mathf.Abs(shape.Raw(swell, at.x, at.z) + Calm(at) - UniMath.MainFrame.GetWaterHeightAtFramePoint(waves, at, QueryType.Full))); }
+                bool same = worst < 0.05f + 0.02f * waves.Amplitude; if (same != trusted || looks == 0) { string found = $"waves of {waves.Amplitude:F1} m, ours differ from the game's by up to {worst * 1000f:F1} mm"; if (same) Log.Info(found); else Log.Warn(found + ". Spray falls onto a flat sea."); }
+                trusted = same; swell.Old = new F4(0f, 0f, 0f, (level - Calm(eye + new Vector3(1000f, 0f, 0f))) * 1e-6f);
+            }
+            looks++; stage.Sea(swell, trusted ? shape : null);
         }
 
         /// <summary>Which way the air moves, in metres per second. None if the game says something senseless.</summary>

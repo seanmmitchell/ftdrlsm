@@ -13,7 +13,7 @@ namespace FtdExplosionRealism.Gpu
         private readonly GpuDevice g; private readonly Limits limits; private readonly List<IDisposable> owned = new List<IDisposable>();
         private readonly Dictionary<string, ComObject> compute = new Dictionary<string, ComObject>();
         private readonly ComObject fullVs, overPs, boxVs, marchPs, smooth, wrap, solid, whole, over, test, always, anySide, calmPs;
-        private readonly Resource frameCb, cloudCb, lampCb, frontCb, markCb, emitterCb, passCb, reach, scratch, noise;
+        private readonly Resource frameCb, cloudCb, lampCb, frontCb, markCb, emitterCb, passCb, tideCb, latticeCb, reach, scratch, noise; private SwellShape? shape;
         private Resource? scene, sceneDepth, raw, rawFar, half, halfFar; private TextureDesc sceneIs, depthIs; // raw: clouds as marched, half: the same without grain, then with wisps
         private bool ready; private int head;
         public GpuClock Clock { get; private set; } = null!;
@@ -32,7 +32,7 @@ namespace FtdExplosionRealism.Gpu
                 smooth = Own(g.Sampler(true, 3)); wrap = Own(g.Sampler(true, 1));
                 solid = Own(g.Blend(0, 0)); whole = Own(g.Blend(0, 0, 15)); /* solid leaves the alpha of the game's picture alone */ over = Own(g.Blend(2, 6, 15)); test = Own(g.DepthState(true, false, 7)); always = Own(g.DepthState(false, false, 8)); anySide = Own(g.Raster(1));
                 frameCb = Own(g.Constants(sizeof(FrameData))); cloudCb = Own(g.Constants(sizeof(Cloud) * Limits.MostClouds)); lampCb = Own(g.Constants(sizeof(Lamp) * Limits.MostLamps)); frontCb = Own(g.Constants(sizeof(Front) * Limits.MostFronts));
-                markCb = Own(g.Constants(sizeof(Mark) * Limits.MostMarks)); emitterCb = Own(g.Constants(sizeof(Emitter) * Limits.MostEmitters)); passCb = Own(g.Constants(16));
+                markCb = Own(g.Constants(sizeof(Mark) * Limits.MostMarks)); emitterCb = Own(g.Constants(sizeof(Emitter) * Limits.MostEmitters)); passCb = Own(g.Constants(16)); tideCb = Own(g.Constants(sizeof(Swell))); latticeCb = Own(g.Constants(1024));
                 Parcels = Own(g.Structured(limits.Parcels, Picture.ParcelBytes)); Sparks = Own(g.Structured(limits.Sparks, Picture.SparkBytes));
                 reach = Own(g.Structured(Limits.MostClouds * 16, 4)); Boxes = Own(g.Structured(Limits.MostClouds * 4, 16)); scratch = Own(g.Raw(limits.CellsPerPicture * 4));
                 Atlas = Own(g.Volume(limits.AtlasWidth, limits.Cells, limits.Cells, Format.Rgba16F)); LightMap = Own(g.Volume(limits.AtlasWidth / 2, limits.Cells / 2, limits.Cells / 2, Format.Rgba16F)); noise = Own(g.Volume(64, 64, 64, Format.R16F));
@@ -56,7 +56,8 @@ namespace FtdExplosionRealism.Gpu
             Keep(ref scene, ref sceneIs, t.ColourDesc); Keep(ref sceneDepth, ref depthIs, t.DepthDesc); g.CopyColour(scene!, t); g.CopyDepth(sceneDepth!, t); Clock.Mark("copies");
             p.Frame.Screen = new F4(t.View.Width, t.View.Height, 1f / t.View.Width, 1f / t.View.Height);
             g.Upload(frameCb, p.Frame); g.Upload(cloudCb, p.Clouds, Limits.MostClouds); g.Upload(lampCb, p.Lamps, p.LampCount); g.Upload(frontCb, p.Fronts, p.FrontCount); g.Upload(markCb, p.Marks, p.MarkCount); g.Upload(emitterCb, p.Emitters, p.EmitterCount);
-            g.Constant(0, frameCb); g.Constant(1, cloudCb); g.Constant(2, lampCb); g.Constant(3, frontCb); g.Constant(4, markCb); g.Constant(5, emitterCb); g.Constant(6, passCb); g.Sampler(0, smooth); g.Sampler(1, wrap);
+            g.Upload(tideCb, p.Tide); if (p.Shape != null && !ReferenceEquals(p.Shape, shape)) { shape = p.Shape; g.Upload(latticeCb, shape.Lattice, 256); }
+            g.Constant(0, frameCb); g.Constant(1, cloudCb); g.Constant(2, lampCb); g.Constant(3, frontCb); g.Constant(4, markCb); g.Constant(5, emitterCb); g.Constant(6, passCb); g.Constant(9, tideCb); g.Constant(10, latticeCb); g.Sampler(0, smooth); g.Sampler(1, wrap);
             if (!ready) Prepare();
             Simulate(p); Draw(p, t);
             Clock.End();

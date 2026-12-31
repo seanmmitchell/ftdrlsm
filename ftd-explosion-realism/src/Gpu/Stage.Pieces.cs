@@ -37,7 +37,7 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>
         /// Births hang on a cloud, and a ship can burn without any blast. So they hang on slots without a grid, see the top of Stage.cs, and on such as have
         /// nearly black dust: then dust and white together give every grey, from soot to spray. The dust of a real cloud is as pale as the hull it was torn from.
-        /// In waves the surface below differs from place to place. A few slots are enough for that, and rather one that fits badly than one that is in use.
+        /// On waves that are known one slot does for all of the sea. Elsewhere the surface below differs from place to place. A few slots are enough for that, and rather one that fits badly than one that is in use.
         /// </summary>
         private int Hook(in PieceEvent e)
         {
@@ -45,7 +45,7 @@ namespace FtdExplosionRealism.Gpu
             for (int i = limits.Clouds; i < clouds.Length; i++)
             {
                 ref var c = ref clouds[i]; if (!c.Used) { if (free < 0) free = i; continue; } if (c.Life - c.Spent < clouds[ending].Life - clouds[ending].Spent) ending = i; ref var d = ref c.Data; float gap = (d.Origin.Xyz - b.At).Length;
-                if (d.Tint.X >= 0.1f) continue; ours++; if (gap > 500f || d.Floor.Z != kind) continue; float off = kind == 0f ? 0f : MathF.Abs(d.Origin.Y + d.Floor.Y - (b.At.Y - below)) / (kind == 1f ? 1f : 2f + gap * 0.1f); if (off < 1f) return i; if (off < least) { least = off; best = i; }
+                if (d.Tint.X >= 0.1f) continue; ours++; if (gap > 500f || d.Floor.Z != kind) continue; float off = kind == 0f || kind == 1f && Wavy ? 0f : MathF.Abs(d.Origin.Y + d.Floor.Y - (b.At.Y - below)) / (kind == 1f ? 1f : 2f + gap * 0.1f); if (off < 1f) return i; if (off < least) { least = off; best = i; }
             }
             if (best >= 0 && (free < 0 || ours >= 4)) return best; return Start(free >= 0 ? free : ending, b);
         }

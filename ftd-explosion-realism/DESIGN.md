@@ -172,6 +172,7 @@ Targets at High, 1440p, RTX 4070 Ti SUPER: under 1 ms GPU in a typical fight, un
 | Pieces are on layer 27 and drawn for the main camera only | Its camera above the deck looks at layer 31, and must not take our pieces for the deck |
 | Lamps are point lights | It takes the brightest directional light for the sun |
 | Never touch waves, the sea's meshes or its shader globals | Physics reads the first, ftd-water-realism hides the second |
+| Spray and drops land on the game's own waves, worked out with its formula (`SwellShape`, `SeaAt`). Every 60 pictures one place is compared with the game; if it does not fit, the sea counts as flat | Both seas are drawn with these waves. A question to the game costs 3.5 us, and storm waves would need one every 3 m |
 | Marks on the sea are drawn, not simulated | Works on both seas. `FtdExplosionRealism.Api` tells other mods of each blast, should they want to answer |
 
 Accepted: our smoke covers glass, clouds and other particles that are nearer. The far sea has no depth, so a distant cloud is cut at sea level.
@@ -183,7 +184,7 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 | Folder | What |
 | --- | --- |
 | `src/Core` | `Blast`, `Limits`, `Maths`, `VentFinder`. `Pieces`, `PieceShapes`, `PieceTypes`, `PieceWriter`. No Unity types |
-| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `Stage.Fires` and `Stage.Plumes` with their halves of `BlastGpu`, `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
+| `src/Gpu` | `Stage` (what lives) and `Stage.Effects` (waves, water, trails), `Stage.Pieces` (smoke and splashes of pieces), `Swell` (the waves of the sea), `Stage.Fires` and `Stage.Plumes` with their halves of `BlastGpu`, `BlastGpu` and `BlastGpu.Effects` (passes), `Inputs` (twin of `Common.hlsli`), `D3D11`, `GpuClock`. No Unity types |
 | `src/Shaders` | `Parcels`, `Clouds`, `Grid` for gas. `Wisps`, `List`, `Sparks`, `Waves`, `Sea`, `Glare`, `Effects` for the rest. `Fires`, `Plumes` |
 | `src/Game` | `Plugin`, `Settings`, `Overlay`, `Api`. `ExplosionHook`, `NukeHook`, `BlastTracker` note blasts. `HullGrid`, `HullWatch`, `Surroundings` read the world. `DebrisTrails`, `LightPool`, `SmokeWatch` (who smokes), `FireWatch` (what burns). `PieceDirector`, `PieceWatch`, `PieceMesh` for broken blocks. `Director` runs it, `GpuHost` meets the render thread |
 | `tests`, `tools` | See below |
@@ -193,7 +194,7 @@ Keys: Ctrl+Home on and off, Ctrl+Shift+Home quality, Shift+Home figures. The gam
 ## Tests
 
 - **`tests`** run the real GPU code on the processor (WARP). Layout twins, atlas places, ceilings, finite numbers in linear light, nothing left at the end, picture untouched when nothing lives, a new size or format of the picture, eight pictures in turn, nothing left when the start fails half way, origin shift, no allocation, vents of known hulls.
-- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, and smoke `funnel`, `generator`, `jet`, `salvo`. Options for quality, sun, distance and `flip=1`, the upside-down matrix of the game.
+- **`tools/Lab`** saves strips over time: `air`, `big`, `breach`, `sea`, `deep`, `volley`, `deck`, `magazine`, `sealed`, `land`, `night`, `inside`, fires `burning`, `blaze`, `burningnight`, `ember`, and smoke `funnel`, `generator`, `jet`, `salvo`. Options for quality, sun, distance, `storm=3` for the waves of a storm and `flip=1`, the upside-down matrix of the game.
 - **`tools/Probe`** starts a hidden copy of the game with a throwaway player folder. Only when nobody plays and no other test uses the card. `-Smoke` films engines and a missile salvo with the game's smoke and with ours, checks that the game's comes back, and times it. `-Fire` does the same with a burning ship, and sets off a blast in its hull. `-Sunny` films blasts under a clear sky, one of them in high waves.
 
 ### Measured and not
@@ -237,12 +238,13 @@ ftd-water-realism's lessons hold here too. New ones:
 - **Dim smoke slower than the straight ray says.** One exponential makes every thick cloud black inside. Light turns many times in smoke, so `Shade` adds a slow part.
 - **Average the grain where it is made.** Rays start in a 3 x 3 pattern. Enlarged first, it shows as a checker at fire edges. `Calm` averages it at the low resolution, among pixels of like brightness.
 - **Water is not white smoke.** It needs weight, little swelling and bright creases, and it puts fire out. Swelling like gas gave the column a square top. Round noise makes it cotton: its noise is drawn out in strands from a point below the surface and runs along them, its edges are soft, little of it goes high, and what falls back into the sea is gone.
-- **Neighbours in a ribbon must agree.** Light, heat and thickness at a joint come from the point both pieces share, and no point dies before the rest. Otherwise straight edges hang in the air. A pressure wave pushes a ribbon only gently, or it breaks into a zigzag.
+- **Neighbours in a ribbon must agree.** Light, heat and thickness at a joint come from the point both pieces share, and no point dies before the rest. Otherwise straight edges hang in the air. A pressure wave pushes a ribbon only gently, or it breaks into a zigzag. Where its points bunch, at the foot and along the line of sight, it has to fade over its own width, or it ends in a straight cut or a bright bar.
 - **Lamps shine through walls.** The pooled lights throw no shadow, so a blast that is shut in gets a short reach until a vent opens.
 - **Kicked dust needs a picture.** It is born where the wave passes on screen, so waves of frames without a picture leave none.
 - **Glow follows the creases, not the lumps.** With the noise the same way round all the time, a cooling fire breaks into equal bright discs.
 - **A slope from one triangle is no slope of the sea.** Neighbouring pixels give the slope of a single triangle of its mesh. Light and foam that follow it break up along the triangles as soon as there are waves. It is taken over about 3 m now, and what is sea is told by the depth of all that is solid, not by how level it lies.
 - **A shifted look at the picture must land on the same thing.** The ring wave shows the sea a little further on. Behind a crest that was the sky, and at the edge of the picture it was the last row over and over, which looks like stripes. It is now taken only from sea near by, and the edge mirrors.
+- **The sea is not a plane.** Each cloud had one height for the water below it. In 9 m waves a splash on a crest kept a flat underside over the trough, 2 to 4 m up in the air. Now every parcel meets the wave that is below it. Spray near the water goes up and down with it, spray high above does not (`Ride`). Ribbons only start and land on the wave: their points would each go their own way.
 - **White must stay below white.** The game adds contrast to the finished picture, which the lab does not. Spray that is bright but still has shape in the lab is a flat white patch in the game, worst under a clear sky and beside a fire. So white water takes less of the sun and the sky than it should, and the light of a fire on it has a ceiling. Judge it in the game with `Probe.ps1 -Sunny`: the other scenes are filmed under clouds, where the sun has a fifth of its strength.
 - **The weather of a scene has to be fixed.** The game goes back to the weather of the area every frame unless the player's options fix one.
 - **A light must end with its fire.** Lamps that died after a third of a second left the ship black beside a burning hole.

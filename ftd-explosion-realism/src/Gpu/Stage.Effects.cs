@@ -92,7 +92,7 @@ namespace FtdExplosionRealism.Gpu
         // Each stage of the water starts once, at its time. Everything is born at the surface.
         private void StepWater(ref Trace t)
         {
-            if (t.Done > 3) return; if (!Current(t.Cloud, t.Stamp)) { t.Done = 9; return; }
+            if (t.Done > 3) return; if (!Current(t.Cloud, t.Stamp)) { t.Done = 9; return; } if (Wavy) t.At.Y = Water(t.At); // it comes up where the water is by now
             float s = t.Size, rel = t.Depth / s, a = limits.Amount; bool under = t.Depth > 0f, muffled = rel > 2f; var place = Local(t.Cloud, t.At); place.Y += 0.2f; F4 Up(float w) => new F4(0f, 1f, 0f, w);
             const float brake = 1.2f; // water torn to spray is held back by the air much more than by its weight
             float tall = s * (under ? 3.4f : 3f) * MathF.Exp(-rel * 0.5f) * t.Foam, v = tall * brake * 1.25f, breakAt = under ? 0.04f + rel * 0.30f : 0f, fallAt = breakAt + 0.6f + MathF.Sqrt(tall / 5f) * 0.6f;

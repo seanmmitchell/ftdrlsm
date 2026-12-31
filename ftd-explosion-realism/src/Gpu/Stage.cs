@@ -98,13 +98,18 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>Whether this blast can still use Follow. The game side stops following when it is over.</summary>
         public bool Going(int id) => Find(id) >= 0;
 
+        private Swell tide; private F4 lastTide; private SwellShape? shape; private bool Wavy => tide.Form.X > 0f;
+        /// <summary>The waves of the sea at this moment. Call it once per frame, before anything else here. Without it, or without a shape, the sea is flat.</summary>
+        public void Sea(in Swell now, SwellShape? of) { tide = now; shape = of; if (of == null) tide.Form.X = 0f; }
+        private float Water(V3 at) => shape!.Height(tide, at.X, at.Z, eye);
+
         /// <summary>The game moved its coordinates: new place = old place + by. Safe at any moment.</summary>
         public void Shift(V3 by)
         {
             for (int i = 0; i < live.Length; i++) { live[i].Blast.At += by; live[i].Pose.At += by; }
             for (int i = 0; i < clouds.Length; i++) { ref var o = ref clouds[i].Data.Origin; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
             for (int i = 0; i < LampCount; i++) { ref var o = ref Lamps[i].At; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
-            eye += by; ShiftEffects(by); ShiftFires(by); ShiftPlumes(by);
+            tide.Now.X -= by.X; tide.Now.Y -= by.Z; tide.Now.W += by.Y; lastTide.X -= by.X; lastTide.Y -= by.Z; eye += by; ShiftEffects(by); ShiftFires(by); ShiftPlumes(by);
         }
 
         /// <summary>Forget everything at once, for example when a battle is left.</summary>
@@ -160,6 +165,8 @@ namespace FtdExplosionRealism.Gpu
             Array.Sort(key, order, 0, shown); for (int k = 0; k < shown; k++) p.Clouds[k].Build.Z = order[k]; // far to near
             p.CloudCount = limits.Clouds; p.LampCount = LampCount; Array.Copy(Lamps, p.Lamps, LampCount); FillEffects(p); FillFires(p); FillPlumes(p);
             Array.Copy(waiting, p.Emitters, waitingCount); p.EmitterCount = waitingCount; p.ParcelBirths = parcels.Births; p.SparkBirths = sparks.Births; waitingCount = parcels.Births = sparks.Births = 0;
+            bool leapt = MathF.Abs(tide.Now.Z - lastTide.Z) > 1f || MathF.Abs(tide.Now.X - lastTide.X) + MathF.Abs(tide.Now.Y - lastTide.Y) > 5f; // the game sometimes starts its waves anew
+            p.Tide = tide; p.Shape = shape; if (!leapt) p.Tide.Old = new F4(lastTide.Xyz, tide.Old.W); else p.Tide.Old = new F4(tide.Now.Xyz, tide.Old.W); if (owed > 0f) lastTide = tide.Now;
             f.Step = new F4(owed, limits.Parcels, limits.Sparks, limits.CellsPerPicture); if (owed > 0f) picture = picture + 1 & 63; owed = 0f; // the grain of the view rays moves with this number, so it rests in a pause
             f.March = new F4(limits.RaySteps, limits.Divide, picture, shown); f.Count = new F4(p.LampCount, p.FrontCount, p.MarkCount, p.EmitterCount);
         }
@@ -219,7 +226,7 @@ namespace FtdExplosionRealism.Gpu
             for (int i = limits.Clouds; i < clouds.Length; i++)
             {
                 ref var c = ref clouds[i]; if (!c.Used) { if (free < 0) free = i; continue; } if (c.Life - c.Spent < clouds[ending].Life - clouds[ending].Spent) ending = i;
-                if (c.Data.Floor.Z == kind && (kind == 0f || MathF.Abs(c.Data.Origin.Y + c.Data.Floor.Y - (b.At.Y - below)) < 1f) && (c.Data.Origin.Xyz - b.At).Length < 1000f) return i;
+                if (c.Data.Floor.Z == kind && (kind == 0f || kind == 1f && Wavy || MathF.Abs(c.Data.Origin.Y + c.Data.Floor.Y - (b.At.Y - below)) < 1f) && (c.Data.Origin.Xyz - b.At).Length < 1000f) return i;
             }
             return Start(free >= 0 ? free : ending, b);
         }

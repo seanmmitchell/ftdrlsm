@@ -173,7 +173,7 @@ namespace FtdExplosionRealism.Gpu
     /// <summary>Everything the render thread needs for one picture. Filled on the main thread, by Stage and the game side.</summary>
     public sealed class Picture
     {
-        public FrameData Frame;
+        public FrameData Frame; public Swell Tide; public SwellShape? Shape;
         public readonly Cloud[] Clouds = new Cloud[Limits.MostClouds];
         public readonly Lamp[] Lamps = new Lamp[Limits.MostLamps];
         public readonly Front[] Fronts = new Front[Limits.MostFronts];

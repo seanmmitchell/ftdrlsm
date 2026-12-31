@@ -105,7 +105,7 @@ namespace FtdExplosionRealism.Game
             hook ??= new ExplosionHook(Note, nothing = Nothing()); hook.Install(); hook.Active = true; nuke.Active = true; view = camera;
             if (hook.Foreign && !told) { told = true; Log.Warn("another mod changes explosions too. It may show its own as well as ours."); }
 
-            around.Look(env, inputs); hulls.Survey(eye, limits.HullRange); long began = Stopwatch.GetTimestamp(), until = began + Ticks(HullMs); Nukes();
+            around.Look(env, inputs); hulls.Survey(eye, limits.HullRange); long began = Stopwatch.GetTimestamp(), until = began + Ticks(HullMs); Nukes(); if (stage!.Alive || requestCount > 0) around.Tell(stage, eye);
             requestCount = blasts.Take(requests, requestCount, stage!, limits, eye, until); float seconds = Time.deltaTime; // 0 while paused
             blasts.Step(stage!, seconds, Math.Max(until, Stopwatch.GetTimestamp() + Ticks(blasts.Urgent ? UrgentMs : LeastMs)));
             pieces.Step(settings.Pieces, settings.Quality, settings.Amount, stage!, camera, eye, seconds); // before the trails, so that they do not follow what it takes away

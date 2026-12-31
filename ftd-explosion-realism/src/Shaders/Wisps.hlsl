@@ -16,8 +16,8 @@ bool Passed(Front f, uint what, inout uint s, out float3 at, out float3 up)
     if (what) // the wave meets the sea in a circle, so there is nothing to search
     {
         float r = lerp(before, f.At.w, Random(s)), h = f.At.y - Sea.x, flat2 = r * r - h * h, a = Random(s) * 2 * PI; if (Sea.z < 0.5 || flat2 <= 0) return false;
-        at = float3(f.At.x, Sea.x, f.At.z) + float3(cos(a), 0, sin(a)) * sqrt(flat2); float4 q = PixelOf(at); if (q.w < 0.5 || any(q.xy < 0) || any(q.xy >= Screen.xy)) return false;
-        return distance(ScenePoint(q.xy, SceneDepth.Load(int3(q.xy, 0))), at) < 1.5 + Sea.y * 2 + distance(at, Eye.xyz) * 0.05;
+        at = float3(f.At.x, Sea.x, f.At.z) + float3(cos(a), 0, sin(a)) * sqrt(flat2); at.y = SeaAt(at.xz, 1); float4 q = PixelOf(at); if (q.w < 0.5 || any(q.xy < 0) || any(q.xy >= Screen.xy)) return false;
+        return distance(ScenePoint(q.xy, SceneDepth.Load(int3(q.xy, 0))), at) < 1.5 + (Tide.Form.x > 0 ? 0 : Sea.y * 2) + distance(at, Eye.xyz) * 0.05;
     }
     float4 mid = PixelOf(f.At.xyz); float near = distance(f.At.xyz, Eye.xyz), wide = near > f.At.w * 1.05 && mid.w > 0 ? f.At.w / sqrt(near * near - f.At.w * f.At.w) * Screen.y * length(ViewProj[1].xyz) * 0.5 : 0;
     [loop] for (int i = 0; i < 24; i++)
@@ -45,9 +45,9 @@ bool Passed(Front f, uint what, inout uint s, out float3 at, out float3 up)
         else // a jet of water: all at once, its tip the fastest. They stand round the rim of what is thrown up and lean outwards
         {
             float2 rim = normalize(l.p.xz - m.At.xz + 1e-3); p.p.xz = m.At.xz + rim * m.At.w * (0.55 + 0.45 * Random(t)); l.v.xz += rim * length(l.v) * 0.14; p.v = lerp(m.Carry.xyz, l.v, x); p.size = l.size * lerp(1.7, 0.12, x); p.mass *= min(x * 6, 1) * lerp(1.5, 0.03, sqrt(x));
-            p.v += Aim(float3(0, 1, 0), 2, s) * length(l.v) * 0.010 * x;
+            p.v += Aim(float3(0, 1, 0), 2, s) * length(l.v) * 0.010 * x; p.p.y = Afloat(c, p.p, m.At.xz, p.heat);
         }
-        if (c.Floor.z > 0 && p.p.y < c.Floor.y) p.life = 0;
+        if (c.Floor.z > 0 && p.p.y < Under(c, p.p, 1)) p.life = 0;
     }
     else if (m.Shape == KICK)
     {
@@ -70,15 +70,17 @@ float3 Stir(float3 p, float t) { return sin(p.yzx * 0.9 + t + sin(p.zxy * 0.7 - 
 uint Move(uint slot0) // 1: to be drawn
 {
     Parcel p = Parcels[slot0]; if (slot0 >= (uint)Step.y || p.life <= 0 || KindOf(p.tag) != WISP) return 0;
-    uint slot = CloudOf(p.tag), draw = 0; Cloud c = Clouds[slot]; float dt = Step.x; p.age += dt;
+    uint slot = CloudOf(p.tag), draw = 0; Cloud c = Clouds[slot]; float dt = Step.x, low = c.Floor.y; p.age += dt; bool rides = Rides(c, p.heat) && !Link(p); // a ribbon starts and lands on the wave but does not ride it: its points would each go their own way, and it falls fast enough by itself
     if (p.age > p.life || !Current(p.tag)) { p.life = 0; Parcels[slot0] = p; return 0; }
+    if (dt > 0 && p.age <= 0 && rides) { low = Under(c, p.p, 0); float now = Under(c, p.p, 1); p.p.y = now + Ride(p.p.y - low, now - low, Hold(c)); } // the sea does not wait for its birth
     if (p.age > 0)
     {
-        float heavy = saturate(-p.heat), size = max(c.Look.x, 1); float3 at = c.Origin.xyz + p.p, air = Wind.xyz * saturate((p.p.y - c.Floor.y) / 10 + 0.3) + Stir(p.p / (1 + size * 0.12) + c.Look.w * 40, Eye.w) * (0.35 + 0.03 * size) * (0.6 + 1.6 * p.age / p.life);
+        if (rides) low = Under(c, p.p, 0); float heavy = saturate(-p.heat), size = max(c.Look.x, 1); float3 at = c.Origin.xyz + p.p, air = Wind.xyz * saturate((p.p.y - c.Floor.y) / 10 + 0.3) + Stir(p.p / (1 + size * 0.12) + c.Look.w * 40, Eye.w) * (0.35 + 0.03 * size) * (0.6 + 1.6 * p.age / p.life);
         [loop] for (uint i = 0; i < (uint)Count.y; i++) { float3 d = at - Fronts[i].At.xyz; float r = length(d); if (r < Fronts[i].At.w && r > Fronts[i].Wave.x) p.v += d / max(r, 0.1) * min(Fronts[i].Wave.y * 9, Link(p) ? 1.5 : 1000); } // a ribbon that is kicked point by point breaks into a zigzag
         p.v += (air - p.v) * (1 - exp(-lerp(2.2, 0.8, heavy) * dt)); p.v.y += (p.heat > 0 ? p.heat * 4 : p.heat * G) * dt; p.p += p.v * dt;
         p.size += dt * (p.heat < 0 ? 0.15 + 0.012 * length(p.v) + 0.9 * saturate(p.age / p.life * 1.6 - 0.4) : (0.4 + 0.5 * p.heat + 0.02 * length(p.v)) * (0.6 + size * 0.05)); p.heat *= exp(-dt * (p.heat > 0 ? 3.5 : 0.22));
-        if (c.Floor.z > 0 && p.p.y < c.Floor.y + p.size * 0.2) { p.p.y = c.Floor.y + p.size * 0.2; p.v = float3(p.v.x * 0.9, 0, p.v.z * 0.9); p.mass *= exp(-(3 + 3 * heavy) * dt); /* it thins out but lives on: a ribbon whose lower points died would hang in the air with a straight edge */ }
+        if (Wavy(c)) { float now = Under(c, p.p, 1); if (rides && dt > 0) p.p.y = now + Ride(p.p.y - low, now - low, Hold(c)); low = now; }
+        if (c.Floor.z > 0 && p.p.y < low + p.size * 0.2) { p.p.y = low + p.size * 0.2; p.v = float3(p.v.x * 0.9, 0, p.v.z * 0.9); p.mass *= exp(-(3 + 3 * heavy) * dt); /* it thins out but lives on: a ribbon whose lower points died would hang in the air with a straight edge */ }
         // Shade and glow of the cloud it hangs in.
         float3 low = BoxesNow[slot * 2].xyz, unit = (p.p - low) / max(BoxesNow[slot * 2 + 1].xyz - low, 1e-3); if (dt > 0) p.light = 1; // a paused game changes nothing
         if (dt > 0 && c.Origin.w > 0.15 && all(saturate(unit) == unit)) { float3 all3; LightMap.GetDimensions(all3.x, all3.y, all3.z); p.light = LightMap.SampleLevel(Smooth, (c.Place.xyz * 0.5 + clamp(unit * c.Place.w * 0.5, 0.5, c.Place.w * 0.5 - 0.5)) / all3, 0).xy; p.light = float2(exp(-p.light.x * 0.5) * 0.75 + 0.25 / (1 + 0.15 * p.light.x), exp(-p.light.y * 0.3) * 0.55 + 0.45 / (1 + 0.12 * p.light.y)); } // as in MarchPixel
@@ -119,7 +121,9 @@ WispV WispVertex(uint v : SV_VertexID)
         float3 a = p.p, b = q.age > 0 ? q.p : lerp(p.p, q.p, saturate(p.age / (p.age - q.age))), way = b - a; float joint = 1; // the last piece grows towards the next point until that one is born
         if (c.y > 0) { at = b; if (q.age <= 0) size *= 0.25; else { size = q.size * (q.heat > 0 ? saturate(0.3 + q.age * 4) : 1); mass = q.mass; age = q.age / q.life; p.light = q.light; p.heat = q.heat; /* or every piece has a shade of its own */ } Parcel n = List[(slot + 2) % ring]; if (q.age > 0 && n.age > 0 && Same(p, n, link + 2)) { way = n.p - a; joint = 0.5; } if (link + 1 == CHAIN) mass = 0; }
         else { at = a; Parcel n = List[(slot + ring - 1) % ring]; if (link > 1 && Same(p, n, link - 1)) { way = b - n.p; joint = 0.5; } if (link == 1) mass = 0; /* both ends fade, or they are cut off straight */ }
-        float3 view = normalize(origin + at - Eye.xyz); up = normalize(way + 1e-4); right = cross(view, up); right = dot(right, right) > 1e-6 ? normalize(right) : float3(1, 0, 0); thick = mass / (2 * size * max(length(way) * joint, 0.05)); // where two pieces meet, both take their mean length, so no joint shows
+        float3 view = normalize(origin + at - Eye.xyz); up = normalize(way + 1e-4); right = cross(view, up); float across = length(right); right = across > 1e-3 ? right / across : float3(1, 0, 0); thick = mass / (2 * size * max(length(way) * joint, 0.05)); // where two pieces meet, both take their mean length, so no joint shows
+        // At its foot the points lie closer together than it is wide, and so they do for who looks along it, most of all where an arc turns back for the eye. It fades there, or it ends in a straight cut or a bright bar.
+        Parcel foot = List[(slot + ring + 1 - link) % ring]; if (Same(p, foot, 1)) thick *= smoothstep(0.2, 2.2, distance(at, foot.p) / max(size, 0.05)); thick *= smoothstep(0.06, 0.4, min(across, length(cross(view, normalize(b - a + 1e-4)))));
     }
     else { float3 view = normalize(origin + at - Eye.xyz); right = normalize(cross(view, abs(view.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0))); up = cross(right, view); thick = mass / (2 * size * size);
         float2 fly = float2(dot(p.v, right), dot(p.v, up)); float fast = length(fly); float3 r0 = right, u0 = up; if (fast > 0.1) { fly /= fast; right = (r0 * fly.x + u0 * fly.y); up = u0 * fly.x - r0 * fly.y; } reach = 1 + min(fast * 0.07, 1.5); thick /= reach; } // drawn out along its way

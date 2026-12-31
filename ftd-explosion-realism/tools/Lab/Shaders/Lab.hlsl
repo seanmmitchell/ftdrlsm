@@ -1,4 +1,4 @@
-// The world of the lab: sky, flat sea and a hull of blocks, lit about as the game lights them at noon.
+// The world of the lab: sky, a sea that is flat or has the waves of the game, and a hull of blocks, lit about as the game lights them at noon.
 #include "../../../src/Shaders/Common.hlsli"
 StructuredBuffer<float4> Blocks : register(t0); // centre, matter + how burnt
 
@@ -18,6 +18,17 @@ struct SkyO { float4 colour : SV_Target; float depth : SV_Depth; };
 SkyO SkyPixel(SkyV i)
 {
     float3 ray = normalize(ScenePoint(i.clip.xy, 0.5) - Eye.xyz); SkyO o; o.depth = 0; o.colour = float4(Encode(lerp(Fog.rgb, float3(0.12, 0.26, 0.55) * Ambient.b * 2.2, 1 - exp(-3 * saturate(ray.y)))), 1);
+    if (Tide.Form.x > 0) // a storm
+    {
+        float top = Sea.x + 1.6 * Tide.Form.x, t = Eye.y > top ? (ray.y < 0 ? (Eye.y - top) / -ray.y : 1e6) : 0, was = t; bool hit = false;
+        [loop] for (int k = 0; k < 220 && t < 700; k++) { float3 p = Eye.xyz + ray * t; float h = p.y - SeaAt(p.xz, 1); if (h < 0) { hit = true; break; } if (ray.y > 0 && p.y > top) return o; was = t; t += max(h * 0.4, 0.04 + t * 0.004); }
+        if (hit)
+        {
+            [loop] for (int j = 0; j < 9; j++) { float mid = (was + t) * 0.5; float3 p = Eye.xyz + ray * mid; if (p.y < SeaAt(p.xz, 1)) t = mid; else was = mid; }
+            float3 p = Eye.xyz + ray * t; float e = 0.1 + t * 0.003, a = SeaAt(p.xz, 1); float3 n = normalize(float3(a - SeaAt(p.xz + float2(e, 0), 1), e, a - SeaAt(p.xz + float2(0, e), 1))); float f = 0.03 + 0.97 * pow(1 - saturate(abs(dot(ray, n))), 5);
+            o.colour = float4(Lit(lerp(float3(0.01, 0.05, 0.075) * (1 + 0.25 * (p.y - Sea.x) / Tide.Form.x), float3(0.5, 0.6, 0.75), f * 0.6), p, n), 1); float4 c = mul(ViewProj, float4(p, 1)); o.depth = c.z / c.w; return o;
+        }
+    }
     if (ray.y * (Eye.y - Sea.x) < 0) // sea, or bare land in its place
     {
         float3 p = Eye.xyz - ray * ((Eye.y - Sea.x) / ray.y); float r = distance(p, Eye.xyz), calm = 1 / (1 + r * r / 9000); // far ripples are finer than a pixel
