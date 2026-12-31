@@ -60,7 +60,7 @@ static class VentTests
         });
         Test("vents: in the middle of a very large ship the way out is found too", () =>
         {
-            // 70 wide, 120 long, a bridge in the middle whose roof reaches one metre over its windows. From there no side of the ship is near.
+            // 71 wide, 121 long, a bridge in the middle whose roof reaches one metre over its windows. From there no side of the ship is near.
             var h = new Grid().Box(-35, 35, 0, 1, -60, 60).Room(-4, 4, 2, 7, -5, 5).Box(-5, 5, 7, 7, -6, 6); var f = Find(h, new V3(0, 4, 1), 10); Check(f.Contact == Contact.Inside && f.Count == 0, "sealed: " + Say(f));
             for (int x = -2; x <= 2; x++) for (int y = 4; y <= 5; y++) f.Broke(x, y, 5, (byte)Matter.Glass); f.Again(); f.Work(long.MaxValue); One(f, new V3(0, 4.5f, 5.5f), new V3(0, 0, 1), 10, 1.5f);
         });

@@ -4,8 +4,8 @@ using System.Runtime.Loader;
 using FtdWaterRealism.Core;
 using FtdWaterRealism.Gpu;
 
-// Usage: dotnet Tests.dll [path to From_The_Depths_Data/Managed] [shader folder]
-// Options: cpu runs without the graphics card, only=text picks tests by name, part=2/4 runs the second quarter.
+// Usage: dotnet Tests.dll [path to From_The_Depths_Data/Managed] [shader folder] [options]. Options come after both folders.
+// cpu runs without the graphics card, only=text|text picks tests by name, part=2/4 runs every fourth test from the second on.
 int failed = 0, passed = 0, skipped = 0, number = 0; var part = args.FirstOrDefault(a => a.StartsWith("part="))?[5..].Split('/').Select(int.Parse).ToArray();
 void Test(string name, Action body)
 {
@@ -32,7 +32,6 @@ DeckMap Box(int w, int l, float deck, float rail)
     }
     return new DeckMap(W, L, 1f, -(w + 1) / 2f, -(l + 1) / 2f, top, bottom);
 }
-// Pointed hull with a bridge block, roughly destroyer shaped.
 // A flat deck with a shaft of 2 x 2 blocks beside the middle, open at the top, with a rim 2 m high.
 DeckMap Funnel() => Raised(5f, -2f);
 DeckMap Raised(float rim, float middle)
@@ -40,6 +39,7 @@ DeckMap Raised(float rim, float middle)
     var b = Box(16, 40, 3f, 0f); var top = (float[])b.Top.Clone(); var bottom = new float[top.Length]; Array.Fill(bottom, -3f); for (int z = 19; z <= 22; z++) for (int x = 11; x <= 14; x++) top[z * b.Width + x] = x is 12 or 13 && z is 20 or 21 ? middle : rim;
     return new DeckMap(b.Width, b.Length, 1f, -8.5f, -20.5f, top, bottom);
 }
+// Pointed hull with a bridge block, roughly destroyer shaped.
 DeckMap Ship(int beam, int length, float freeboard, int rake = 0)
 {
     int W = beam + 2, L = length + 2; var top = new float[W * L]; var bottom = new float[W * L];
@@ -99,7 +99,7 @@ if (args.Contains("cpu") && OperatingSystem.IsWindows() && Environment.Processor
 GpuDevice? gpu = null; try { gpu = GpuDevice.Create(false, args.Contains("cpu")); } catch (GpuException e) { skipped++; Console.WriteLine($"  skip  everything on the GPU: {e.Message}"); }
 
 Console.WriteLine("Hull map");
-Test("edges face outward and ignore gaps inside the hull", () =>
+Test("edges face outward, and holes with ship all round are told from the sea", () =>
 {
     var m = Box(6, 9, 3f, 0f); Check(m.Edges.Length == 2 * (6 + 9), $"{m.Edges.Length} edges round a 6 x 9 box");
     foreach (var e in m.Edges) Check(e.X * e.Nx + e.Z * e.Nz > 0, "an edge faces inward");
@@ -192,7 +192,7 @@ if (gpu != null)
     });
     Test("a moored ship in a flat calm makes no waves and no spray", () =>
     { using var r = New(Ship(16, 90, 5f), Sea(0f)); for (int i = 0; i < 300; i++) r.Step(Pose.Level(0f)); var (n, _, _) = r.Spray(); Check(n == 0, $"{n} drops"); float high = 0; var a = r.Around(); for (int i = 0; i < a.Length; i += 4) high = MathF.Max(high, MathF.Abs(a[i])); Check(high < 0.02f, $"{high} m high"); });
-    Test("steaming ahead throws spray at the bow, not the stern, and leaves a wake", () =>
+    Test("steaming ahead throws spray at the bow, not the stern, and raises a bow wave", () =>
     {
         using var r = New(Ship(16, 90, 6f), Sea(0f), 512); var pose = Pose.Level(0f); for (int i = 0; i < 360; i++) { pose.Pz += 14f / 60f; r.Step(pose); } var (n, bow, stern) = r.Spray(); Check(bow > 200 && bow > 5 * stern, $"{n} drops, bow {bow}, stern {stern}");
         float high = 0; var a = r.Around(); for (int i = 0; i < a.Length; i += 4) high = MathF.Max(high, a[i]); Check(high is > 0.3f and < 4f, $"bow wave {high} m");
@@ -248,7 +248,7 @@ if (gpu != null)
         using var r = New(Box(12, 40, 3f, 0f), Sea(0f)); int w = r.Body.CellsX, l = r.Body.CellsZ; var seen = new float[w * l]; for (int z = 60; z < 66; z++) for (int x = 20; x < 26; x++) seen[z * w + x] = (4.4f - -5f) / (43f - -5f);
         r.See(seen, -5f, 43f); var bed = r.Bed(); int deck = 0, all = 0; for (int z = 4; z < l - 4; z++) for (int x = 4; x < w - 4; x++) { all++; if (bed[z * w + x] > 2f) deck++; } Check(deck > all * 0.98, $"{deck} of {all} cells of deck");
     });
-    Test("a ship deep under water carries and shows no deck water, one with its deck awash does", () =>
+    Test("a ship deep under water shows no deck water and carries no tower of it, one with its deck awash shows some", () =>
     {
         // Largest difference that drawing the deck makes to a picture taken from below and from above.
         (float below, float above, float depth) At(float y)
@@ -281,7 +281,7 @@ if (gpu != null)
     });
     Test("no sea and no wet band inside a dry hull, though its floor is under the waves", () =>
     {
-        // From inside: walls 1 m thick, floor 2 m under the sea. Once with a deck above, once open, once with a hole in the side.
+        // From inside: walls 1 m thick, floor 2 m under the sea. Once with a deck above, once open, once with a hole in the side, and once with nothing known about its rooms.
         var eye = new System.Numerics.Vector3(0f, 1.4f, -15f); var at = new System.Numerics.Vector3(1f, -0.4f, 6f);
         (float depth, float paint, float high) Room(System.Numerics.Vector3 dir)
         {
@@ -425,7 +425,7 @@ if (gpu != null)
         string all = "";
         foreach (var (freq, chop, high) in new[] { (1f, 2f, 11f), (0.2f, 3f, 15f) })
         {
-            // From 60 m up, all of the picture is sea. White stands far above the darker water, whatever it mirrors.
+            // From 75 m up, all of the picture is sea. White stands far above the darker water, whatever it mirrors.
             using var r = New(Box(6, 6, 3f, 0f), Sea(high) with { Frequency = freq, Chop = chop }, levels: 5); r.Wind = 1f; for (int i = 0; i < 600; i++) r.Step(Pose.Level(300f));
             var c = r.Picture(new(70, 75, 70), new(10, 0, 10)); int white = 0, n = c.Length / 4; for (int i = 0; i < n; i++) if (MathF.Min(c[i * 4], c[i * 4 + 1]) > 0.09f) white++;
             double share = white / (double)n; all += $"{(freq > 0.5f ? "steep" : "gentle")} {share:P1} white  "; Check(share is > 0.005 and < 0.11, all);
@@ -491,7 +491,8 @@ if (gpu != null)
     Test("the game's fog bank is told how far away the waves are", () =>
     {
         using var r = New(Box(12, 40, 3f, 0f), Sea(6f, 0.7f)); for (int i = 0; i < 60; i++) r.Step(Pose.Level(-1f)); var (told, true1) = r.Told(new(22, 5, 30), new(0, 3, 0)); int sea = 0, wrong = 0;
-        for (int i = 0; i < told.Length; i++) { if (true1[i] > 0f) sea++; if (told[i] != (true1[i] * 2500 > 0.1f ? true1[i] : 0f)) wrong++; } // reversed depth: near / distance Console.WriteLine($"        {sea} of {told.Length} pixels show water, {wrong} have another depth"); Check(sea > told.Length / 4 && wrong == 0, $"{wrong} pixels are wrong");
+        for (int i = 0; i < told.Length; i++) { if (true1[i] > 0f) sea++; if (told[i] != (true1[i] * 2500 > 0.1f ? true1[i] : 0f)) wrong++; } // reversed depth: near / distance
+        Console.WriteLine($"        {sea} of {told.Length} pixels show water, {wrong} have another depth"); Check(sea > told.Length / 4 && wrong == 0, $"{wrong} pixels are wrong");
     });
     Test("a ship that the game puts elsewhere leaves no outline, nor does one that appears or a shift of the origin", () =>
     {
@@ -559,7 +560,7 @@ if (gpu != null)
         Console.WriteLine($"        with the game's sea: {late} of {sky} open pixels with spray in front of it, {early} behind it"); Check(early == 0 && late > sky / 50, "spray above water is hidden behind the game's sea");
     });
 
-    Test("simulating and drawing allocates nothing per frame", () =>
+    Test("simulating allocates next to nothing", () =>
     { using var r = New(Ship(16, 90, 3f), Sea(3f, 1f)); var pose = Pose.Level(0f); for (int i = 0; i < 30; i++) r.Step(pose); long before = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 100; i++) r.Step(pose); long bytes = GC.GetAllocatedBytesForCurrentThread() - before; Check(bytes < 5000, $"{bytes} bytes in 100 steps"); });
     Check(gpu.RemovedReason == 0, "the GPU device was lost");
 }
@@ -650,7 +651,6 @@ sealed unsafe class Rig : IDisposable
     {
         using var t = g.Texture(480, 270, Format.R32F, target: true); input.Depths = (IntPtr)t.P; Picture(eye, at); input.Depths = IntPtr.Zero; return (Floats(g.ReadBack(t, 4)), Floats(g.ReadBack(depth!, 4)));
     }
-    /// <summary>The water alone, 480 x 270, in floating point so that nothing invalid can hide.</summary>
     /// <summary>The picture with something solid in it. Side gives its distance, brightness and height for the direction of a pixel.</summary>
     public (float[] picture, float[] paint, float[] high) Hull(System.Numerics.Vector3 eye, System.Numerics.Vector3 at, Func<System.Numerics.Vector3, (float depth, float paint, float high)> side)
     {
@@ -664,6 +664,7 @@ sealed unsafe class Rig : IDisposable
         Resource depths, colours; fixed (float* p = z) depths = g.Texture(W, H, Format.R32F, pixels: p, pixelBytes: 4); fixed (Half* p = c) colours = g.Texture(W, H, Format.Rgba16F, pixels: p, pixelBytes: 8);
         using (depths) using (colours) return (Picture(eye, at, true, () => { g.Copy(depth!, depths); g.Copy(colour!, colours); }), paint, high);
     }
+    /// <summary>The water alone, 480 x 270, in floating point so that nothing invalid can hide.</summary>
     // The target is wiped every time: new memory holds the picture of the last test, and that shows through the water.
     public float[] Picture(System.Numerics.Vector3 eye, System.Numerics.Vector3 at, bool deck = true, Action? before = null, bool finish = true)
     {

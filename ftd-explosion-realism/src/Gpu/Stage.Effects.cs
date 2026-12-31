@@ -70,7 +70,7 @@ namespace FtdExplosionRealism.Gpu
         /// </summary>
         private void BeginWater(in Live l, in Blast b)
         {
-            float s = b.Size, deep = MathF.Max(-b.OverSea, 0f), high = MathF.Max(b.OverSea, 0f), touch = Ease(1.15f - high / s, 0.8f) * (deep > s * 6f ? 0f : 1f); if (touch <= 0f && s < 6f) return;
+            float s = b.Size, deep = MathF.Max(-b.OverSea, 0f) * MathF.Min(s / l.Real, 1f) /* how deep it is for its true size decides what comes up */, high = MathF.Max(b.OverSea, 0f), touch = Ease(1.15f - high / s, 0.8f) * (deep > s * 6f ? 0f : 1f); if (touch <= 0f && s < 6f) return;
             int slot = -1; float least = s; for (int i = 0; i < limits.Marks; i++) { ref var o = ref traces[i]; if (!o.Used) { slot = i; break; } float worth = o.Size * (1f - o.Age / o.Life) * 0.8f; if (worth < least) { least = worth; slot = i; } }
             if (slot < 0) return;
             traces[slot] = new Trace { Used = true, At = new V3(b.At.X, b.At.Y - b.OverSea, b.At.Z), Life = touch > 0f ? 9f + s * 0.6f : 1.2f + s * 0.02f, Size = s, Depth = deep, Foam = touch, Cloud = l.Cloud, Stamp = (uint)clouds[l.Cloud].Data.Look.Y, Seed = b.Seed, Done = touch > 0f ? 0 : 9 };

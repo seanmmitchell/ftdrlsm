@@ -285,7 +285,7 @@ namespace FtdWaterRealismProbe
             foreach (var b in cut) blocks.PermanentlyRemoveBlock(b, true); Say($"deck taken away: {cut.Count} blocks, alive {before} -> {blocks.GetNumberAliveBlocks()}");
         }
 
-        /// <summary>Cut a hole of about 5 by 2 m into the side of the hull beside the eye, at this height above the sea.</summary>
+        /// <summary>Cut a hole of about 5 by 2 m into the side of the hull, 3 to 7 m ahead of z0, at this height above the sea.</summary>
         private bool Hole(float height, float z0)
         {
             var blocks = ship.AllBasicsRestricted; var t = ship.myTransform; var from = new Vector3(0f, 0f, z0); var cut = new System.Collections.Generic.HashSet<Block>(); int before = blocks.GetNumberAliveBlocks();
@@ -316,13 +316,13 @@ namespace FtdWaterRealismProbe
             }
         }
 
-        /// <summary>The sky that reflections use, six RGBA8 faces, for the lab.</summary>
         /// <summary>The sky as the water has learnt it from the pictures.</summary>
         private void SaveSeen()
         {
             var host = water.GetType().GetField("host", Any).GetValue(water); host.GetType().GetMethod("SaveSky", Any)?.Invoke(host, new object[] { Path.Combine(Folder, "seen.sky") });
         }
 
+        /// <summary>The game's sky that reflections start from, six RGBA8 faces, for the lab. The one that was learnt goes with it.</summary>
         private void SaveSky()
         {
             SaveSeen();

@@ -16,7 +16,7 @@ param(
     [switch] $Timing, # instead of pictures: six pairs of render times, mod on and off
     [switch] $Rooms, # instead of the usual views: from inside the hull, above and below the height of the sea
     [switch] $Holed, # with -Rooms: after cutting a hole into the side, first above the sea and then below
-    [switch] $Checks, # instead of pictures: origin shift, diving, on and off, every quality
+    [switch] $Checks, # instead of the usual views: origin shift, diving, on and off, every quality
     [switch] $Land, # instead of the open sea: a moored ship beside a steep shore
     [switch] $Tall, # instead of the usual views: waves far higher than the ship, seen from close to the water
     [switch] $Multithreaded, # render on a separate thread, as the game does with a window

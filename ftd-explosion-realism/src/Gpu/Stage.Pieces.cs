@@ -13,7 +13,7 @@ namespace FtdExplosionRealism.Gpu
             {
                 ref var l = ref live[i]; if (l.Id == 0 || !(l.Age < youngerThan)) continue; int at = n; if (n == Gusts.Most) { at = 0; for (int k = 1; k < n; k++) if (into.List[k].Age > into.List[at].Age) at = k; if (into.List[at].Age <= l.Age) continue; } else n++;
                 // Blast.At stays where the blast began. A craft has moved on since, and the hole with it.
-                ref var b = ref l.Blast; into.List[at] = new Gust { At = b.At + (b.Contact == Contact.Free ? default : l.Open ? l.Speed : b.Carry) * l.Age, Carry = l.Open ? l.Speed : b.Carry, Size = b.Size, Age = l.Age, Cause = b.Cause, Medium = b.Medium, Contact = b.Contact, Vents = l.Open ? l.Vents : 0 };
+                ref var b = ref l.Blast; into.List[at] = new Gust { At = b.At + (b.Contact == Contact.Free ? default : l.Open ? l.Speed : b.Carry) * l.Age, Carry = l.Open ? l.Speed : b.Carry, Size = l.Real, Age = l.Age, Cause = b.Cause, Medium = b.Medium, Contact = b.Contact, Vents = l.Open ? l.Vents : 0 };
                 for (int v = 0; v < into.List[at].Vents; v++) { var o = vents[i * Limits.MostVents + v]; o.At = l.Pose.Point(o.At); o.Normal = l.Pose.Turn(o.Normal); into.Vents[at * Limits.MostVents + v] = o; }
             }
             into.Count = n;

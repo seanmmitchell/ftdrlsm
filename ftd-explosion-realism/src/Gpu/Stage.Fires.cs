@@ -5,8 +5,8 @@ namespace FtdExplosionRealism.Gpu
 {
     /// <summary>
     /// Fires that last: blocks of a craft that burn, and openings out of which the fire of a blast still licks. A craft is cut into cubes
-    /// of 12 m, and what burns in one of them is one Fire of up to 64 places, 3 m apart. Each place is a flame. How high it stands
-    /// follows from all that burns around it, so a few blocks burn low and a whole deck burns high.
+    /// of 12 m, and what burns in one of them is one Fire of up to 64 places, 3 m apart. Each place is a flame, and the 32 strongest are
+    /// drawn. How high one stands follows from all that burns around it, so a few blocks burn low and a whole deck burns high.
     /// </summary>
     public sealed partial class Stage
     {
@@ -20,7 +20,7 @@ namespace FtdExplosionRealism.Gpu
         private readonly V3[] spot = new V3[Limits.MostFires * Places], place = new V3[Limits.MostFires * Places], tilt = new V3[Limits.MostFires * Places]; // where, as last told and as shown, and which way it is blown out of an opening
         private readonly int[] ranked = new int[Limits.MostFires], strong = new int[Places]; private readonly float[] rank = new float[Limits.MostFires], weak = new float[Places]; private int fireAt;
 
-        /// <summary>Metres per second, set by the game side before Step. Flames and their smoke lean with it.</summary>
+        /// <summary>Metres per second, set by the game side before Step. Flames lean with it, and all plumes drift with it.</summary>
         public V3 Wind;
         public int FiresKnown { get; private set; } public int FiresShown { get; private set; }
 
@@ -94,7 +94,7 @@ namespace FtdExplosionRealism.Gpu
                 float grain = Math.Clamp(0.30f - 0.018f * o.Tall, 0.10f, 0.28f); o.Grain = o.Grain <= 0f ? grain : o.Grain + (grain - o.Grain) * slow * 0.3f; o.Shown += ((o.Slot >= 0 && o.Picked ? 1f : 0f) - o.Shown) * (1f - MathF.Exp(-seconds * 7f));
                 var air = Wind - o.Speed; var lean = air * (0.55f / (3f + 0.6f * o.Tall)); float far = lean.Length; if (far > 2.2f) lean *= 2.2f / far; o.Lean += (lean - o.Lean) * (1f - MathF.Exp(-seconds * 2.5f));
                 var at = o.Pose.Point(o.Foot); if (at.Y < o.Sea) continue; float t = (float)(now % 1000.0) + o.Seed * 50f, beat = 1f + 0.16f * MathF.Sin(t * 7.3f + 2f * MathF.Sin(t * 2.9f)) + 0.10f * MathF.Sin(t * 17.9f + MathF.Sin(t * 5.1f)); // its light flickers
-                var way = (V3.Up + o.Lean).Unit(V3.Up); float tall = o.Tall / (1f + 0.25f * far); Shine(at + way * (tall * 0.45f), 0f, MathF.Min(0.35f + 0.10f * o.Tall, 1.5f) * MathF.Min(power * 2f, 1f) * beat, 5f + 4.5f * o.Tall, 0f, false);
+                var way = (V3.Up + o.Lean).Unit(V3.Up); float tall = o.Tall / (1f + 0.25f * far); Shine(at + way * (tall * 0.45f), 0f, MathF.Min(0.35f + 0.10f * o.Tall, 1.5f) * MathF.Min(power * 2f, 1f) * beat, 5f + 4.5f * o.Tall, 0f, false, true);
                 if (Share(o.Tall * 4f, at) < 0.004f) continue; Smoke(f, way, tall); if (Share(o.Tall, at) < 0.004f) continue; o.Sparks += seconds * (0.6f + 0.25f * o.Tall) * limits.Amount;
                 if (o.Sparks >= 1f && waitingCount < births) { o.Sparks = MathF.Min(o.Sparks - 1f, 2f); Embers(f, way, tall); }
             }

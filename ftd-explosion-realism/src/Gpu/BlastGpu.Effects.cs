@@ -3,7 +3,7 @@ using FtdExplosionRealism.Core;
 
 namespace FtdExplosionRealism.Gpu
 {
-    /// <summary>Everything that is not a cloud: sparks, wisps, pressure waves, marks and light on the sea, glare. BlastGpu calls these in the order below.</summary>
+    /// <summary>Everything that is not a cloud, a plume or a fire that lasts: sparks, wisps, pressure waves, marks and light on the sea, glare. BlastGpu calls these in the order below.</summary>
     public sealed unsafe partial class BlastGpu
     {
         private ComObject glareVs = null!, sparkVs = null!, sparkPs = null!, wispVs = null!, wispPs = null!, seaPs = null!, wavePs = null!, glareBright = null!, glareDown = null!, glareUp = null!, glareOver = null!, soft = null!, screen = null!, more = null!;
@@ -25,7 +25,7 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>Release what depends on the size of the picture. The rest is owned.</summary>
         private void DropEffects() { for (int i = 0; i < glare.Length; i++) { glare[i]?.Dispose(); glare[i] = null; } }
 
-        /// <summary>Parcels is bound for writing at u0, reach at u1, boxes at u2. Births of the shapes Trail and Kick and all movement of wisps, before the clouds move.</summary>
+        /// <summary>Parcels is bound for writing at u0, reach at u1, boxes at u2. Births of all wisps, whatever their shape, and all their movement, before the clouds move.</summary>
         private void SimulateEffects(Picture p)
         {
             float dt = p.Frame.Step.X; bool born = false; wispsLeft = MathF.Max(0f, wispsLeft - dt); sparksLeft = MathF.Max(0f, sparksLeft - dt); parcelsLeft = MathF.Max(0f, parcelsLeft - dt); hotLeft = MathF.Max(0f, hotLeft - dt);
@@ -65,7 +65,7 @@ namespace FtdExplosionRealism.Gpu
 
         private bool HasWisps(Picture p) => wispsLeft > 0f;
 
-        /// <summary>Half and halfFar are bound as targets and hold the clouds. Wisps are added here.</summary>
+        /// <summary>Half and halfFar are bound as targets and hold clouds, plumes and flames. Wisps are added here.</summary>
         private void InSmoke(Picture p, in Target t)
         {
             if (wispsLeft <= 0f) return;

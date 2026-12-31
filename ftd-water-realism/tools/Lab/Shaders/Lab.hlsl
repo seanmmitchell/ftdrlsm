@@ -15,7 +15,7 @@ float4 BlockPixel(V i) : SV_Target
     float up = dot(i.n, Up.xyz); float plank = frac(i.l.x * 2.5), seam = smoothstep(0, 0.06, plank) * smoothstep(1, 0.94, plank); uint s = Seed(uint2(floor(i.l.x * 2.5) + 500, floor(i.l.z * 0.3) + 500), 3);
     float3 wood = float3(0.33, 0.22, 0.13) * (0.75 + 0.5 * Random(s)) * (0.6 + 0.4 * seam), steel = float3(0.20, 0.21, 0.22), red = float3(0.22, 0.05, 0.035);
     float2 rivet = abs(frac(i.l.zy * 0.5) - 0.5); float3 c = up > 0.5 ? wood : i.l.y < -1.5 ? red : steel * (0.85 + 0.15 * step(rivet.x, 0.48) * step(rivet.y, 0.48));
-    c *= Ambient.rgb * (0.75 + 0.35 * i.n.y) + SunLight.rgb * saturate(dot(i.n, Sun.xyz)); float d = distance(i.p, Eye.xyz); c = lerp(Fog.rgb, c, exp(-d * Fog.w)); return float4(pow(c, 1 / 2.2), 1);
+    c *= Ambient.rgb * (0.75 + 0.35 * i.n.y) + SunLight.rgb * saturate(dot(i.n, Sun.xyz)); float k = distance(i.p, Eye.xyz) * abs(Fog.w); c = lerp(Fog.rgb, c, exp(-(Fog.w < 0 ? k * k : k))); /* as Fogged in Water.hlsl */ return float4(pow(c, 1 / 2.2), 1);
 }
 struct S { float4 clip : SV_Position; float2 u : U; };
 //! vs_5_0 SkyVertex

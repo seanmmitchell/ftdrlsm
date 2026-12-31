@@ -58,8 +58,8 @@ namespace FtdWaterRealism.Gpu
         }
 
         /// <summary>
-        /// Which cells the sea does not reach, one bit per layer from the lowest block up, and then which of those have a roof,
-        /// so that no spray gets there either. None as long as that is not known.
+        /// Which cells the sea does not reach, one bit per layer from the lowest block up. Then a second bit for each: in such a cell it
+        /// means a roof, so that no spray gets there either, elsewhere water with walls around it. None as long as that is not known.
         /// </summary>
         internal volatile Resource? Inside; internal float Floor; private volatile ulong[]? cells;
 

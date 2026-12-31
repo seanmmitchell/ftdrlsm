@@ -57,6 +57,6 @@ To remove the mod, delete `Mods\ftd-water-realism` from the player folder (`%USE
 
 ## With other mods
 
-This is one of a [set of realism mods](../README.md). It works alone and never looks for the others. Drawing happens in two command buffers on the main camera, at `BeforeForwardAlpha` and `AfterForwardAlpha`. The second one also reads the sky for reflections, so a mod that draws smoke or haze should come after it there. In between, the global `_CameraDepthTexture` also contains the sea, so that the game's fog bank fogs each wave by its real distance. The depth buffer itself is unchanged. While the camera is above the waves, the game's own sea is taken away.
+This is one of a [set of realism mods](../README.md). It works alone and never looks for the others. Drawing happens in two command buffers on the main camera, at `BeforeForwardAlpha` and `AfterForwardAlpha`. The second one also reads the sky for reflections, so a mod that draws smoke or haze should come after it there. While the game's fog bank is on, the global `_CameraDepthTexture` also contains the sea in between, up to 2.5 km away, so that the fog bank fogs each wave by its real distance. The second buffer sets it back. The depth buffer itself also holds the sea and the water on deck, at any distance. While the camera is above the waves, the game's own sea is taken away.
 
 How it works, and how to test it without starting the game: [DESIGN.md](DESIGN.md).

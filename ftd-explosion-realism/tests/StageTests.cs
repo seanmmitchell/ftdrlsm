@@ -40,7 +40,7 @@ static class StageTests
             }
             var a = Births(true); var b = Births(false); Note($"a picture every frame: {a.parcels} parcels, {a.sparks} sparks; one after 20 frames: {b.parcels} and {b.sparks}, dropped {b.dropped}. Kicked up: {a.kicked} and {b.kicked}");
             Check(a.parcels > 0 && a.sparks > 0, "nothing was born at all"); Check(b.dropped == 0, $"{b.dropped} dropped"); Check(b.parcels >= a.parcels * 0.98f && b.sparks >= a.sparks * 0.98f, "births were lost");
-            var late = New(); var q = new Picture(); late.Begin(Rig.Blast(0, 9, 0, 9)); for (int i = 0; i < 4; i++) late.Step(1f / 60f, eye); late.Fill(q); Check(q.Emitters.Take(q.EmitterCount).Any(e => e.Shape == Shape.Kick), "the wave kicked up nothing in the first picture after a short gap");
+            var late = New(); var q = new Picture(); late.Begin(Rig.Blast(0, 9, 0, 9, cause: Cause.Magazine)); /* a shell of this size is shown too small for a wave */ for (int i = 0; i < 4; i++) late.Step(1f / 60f, eye); late.Fill(q); Check(q.Emitters.Take(q.EmitterCount).Any(e => e.Shape == Shape.Kick), "the wave kicked up nothing in the first picture after a short gap");
         });
 
         Test("stage: emitters point into the rings, share no slot and no birth, and belong to a living cloud", () =>
@@ -136,6 +136,60 @@ static class StageTests
                 for (int e = 0; e < p.EmitterCount; e++) { var m = p.Emitters[e]; if (m.Kind != Kind.Smoke) continue; seen++; var at = m.At.Xyz + p.Clouds[m.Cloud].Origin.Xyz; var there = pose.Point(side[0].At); Check((at - there).Length < 4f, $"frame {i}: a jet starts at {at.X:F1} {at.Y:F1} {at.Z:F1}, the vent is at {there.X:F1} {there.Y:F1} {there.Z:F1}"); Check(MathF.Abs(m.Carry.Z - 30f) < 1f, $"the jet does not carry the craft's speed: {m.Carry.Z}"); }
             }
             Check(seen >= 5, $"{seen} jets in 11 frames"); Check(s.Going(id), "the blast is over while its jets still blow");
+        });
+
+        // The size at which the newest cloud is shown.
+        static float Newest(Stage s, Picture p, Blast b, float grow = 0f, Cause cause = Cause.Magazine)
+        {
+            s.Fill(p); var old = p.Clouds.Select(c => c.Look.Y).ToHashSet(); int id = s.Begin(b); if (grow > 0f) s.Grow(id, grow, cause); s.Step(1f / 60f, eye); s.Fill(p); var made = p.Clouds.Where(c => c.Place.W > 0f && !old.Contains(c.Look.Y)).ToArray(); Check(made.Length > 0, "no new cloud"); return made.Max(c => c.Look.X);
+        }
+        static void Quiet(Stage s, float seconds) { for (float t = 0f; t < seconds; t += 0.05f) s.Step(0.05f, eye); }
+
+        Test("scale: a shell is shown smaller than its damage, what burns up in one go is not", () =>
+        {
+            var p = new Picture(); float Of(float size, Cause c) => Newest(New(), p, Rig.Blast(0, 30, 0, size, cause: c)); string all = "";
+            foreach (float size in new[] { 2f, 3f, 6f, 10f, 15f, 20f }) { float shown = Of(size, Cause.Shell); all += $" {size}: {shown:F1}"; Check(size <= 3f ? MathF.Abs(shown - size) < 0.01f : shown < size * 0.8f && shown > size * 0.5f, $"a shell of {size} m is shown with {shown:F2} m"); }
+            foreach (var c in new[] { Cause.Magazine, Cause.Fuel, Cause.Nuke }) Check(MathF.Abs(Of(15f, c) - 15f) < 0.01f, $"{c} is shown with {Of(15f, c):F2} m instead of 15"); Note("shells" + all);
+            Check(MathF.Abs(Newest(New(), p, Rig.Blast(0, 30, 0, 5f), 18f) - 18f) < 0.01f, "a magazine that tells its size later is not shown in full"); float later = Newest(New(), p, Rig.Blast(0, 30, 0, 5f), 15f, Cause.Shell); Check(MathF.Abs(later - Of(15f, Cause.Shell)) < 0.01f, $"a shell that tells its size later is shown with {later:F2} m");
+        });
+
+        Test("scale: shells shrink in a long fight, a magazine in it does not, and quiet brings them back", () =>
+        {
+            var s = New(Quality.Ultra); var p = new Picture(); float first = Newest(s, p, Rig.Blast(0, 30, 0, 10)); Quiet(s, 0.12f); float last = first;
+            for (int i = 1; i < 40; i++) { var b = Rig.Blast(i * 7 % 50 - 25, 30 + i * 11 % 40, i * 17 % 60 - 30, 10, (uint)i); s.Begin(b); last = s.Crowding; Quiet(s, 0.12f); } Note($"alone {first:F2} m, after 40 in 5 s {last:P0} of that"); Check(last is >= 0.399f and < 0.5f, $"{last:P0} is left in the crowd");
+            float far = Newest(s, p, Rig.Blast(900, 30, 0, 10)); Check(far > first * 0.95f, $"a fight 900 m away shrinks a shell to {far:F2} m"); var by = new V3(5000, 0, -2000); s.Shift(by); s.Begin(Rig.Blast(0, 30, 0, 10) with { At = new V3(0, 30, 0) + by }); Check(s.Crowding <= 1f && s.Crowding < 0.6f, "the crowd stayed behind when the origin moved"); s.Shift(new V3(-by.X, 0, -by.Z));
+            float magazine = Newest(s, p, Rig.Blast(0, 90, 0, 16, 77, cause: Cause.Magazine)); Check(magazine > 15.9f, $"the magazine is shown with {magazine:F2} m instead of 16"); Quiet(s, 25f); float after = Newest(s, p, Rig.Blast(0, 30, 0, 10)); Check(after > first * 0.98f, $"{after:F2} m after 25 quiet seconds");
+        });
+
+        Test("scale: pieces are still thrown by the true size of a blast", () =>
+        {
+            var s = New(); var g = new Gusts(); s.Begin(Rig.Blast(0, 9, 0, 10)); s.Step(1f / 60f, eye); s.Blowing(g, 1f); Check(g.Count == 1 && g.List[0].Size == 10f, $"{g.List[0].Size} m");
+        });
+
+        Test("scale: many blasts at once share one light, and a small one flashes less", () =>
+        {
+            float Light(int n, float size, Cause c = Cause.Shell, float intensity = 1f) { var l = Limits.For(Quality.Ultra); l.Intensity = intensity; var s = new Stage(l); s.Step(0f, eye); for (int i = 0; i < n; i++) s.Begin(Rig.Blast(i * 13, 20, i * 7, size, (uint)i, cause: c)); s.Step(1f / 240f, eye); Check(n < 8 || s.LampCount == 8, "too few lamps for this test"); return s.Lamps.Take(s.LampCount).Sum(x => MathF.Max(x.Light.X, x.Light.Y)); }
+            float one = Light(1, 16, Cause.Magazine), ten = Light(10, 16, Cause.Magazine), shells = Light(10, 10), small = Light(1, 2), dim = Light(10, 16, Cause.Magazine, 0.5f); Note($"one large {one:F1}, ten {ten:F1}, ten shells {shells:F1}, a small one {small:F1}, ten at half intensity {dim:F1}");
+            Check(one > 8f && ten <= 11.21f && shells <= 11.21f && dim <= 5.61f, "too much light, or too little for one"); Check(small < one * 0.45f, "a small blast flashes like a large one");
+        });
+
+        Test("scale: blasts do not dim a ship that burns", () =>
+        {
+            float Fire(int blasts) { var s = New(Quality.Ultra); var on = Enumerable.Range(0, 9).Select(i => new F4(i % 3, 6, i / 3, 1f)).ToArray(); for (int i = 0; i < 120; i++) { s.Burns(1, on, on.Length, Pose.Level(default), default, 0f); if (i == 118) for (int k = 0; k < blasts; k++) s.Begin(Rig.Blast(40 + k * 9, 20, 0, 16, (uint)k, cause: Cause.Magazine)); s.Step(1f / 60f, eye); } int n = 0; float all = 0f; for (int i = 0; i < s.LampCount; i++) if (s.Lasting[i]) { n++; all += s.Lamps[i].Light.X; } Check(n > 0, "the fire has no lamp"); return all; }
+            float alone = Fire(0), beside = Fire(5); Note($"{alone:F2} alone, {beside:F2} beside five blasts"); Check(MathF.Abs(alone - beside) < 0.01f, "its light changed");
+        });
+
+        Test("scale: Intensity makes every blast smaller or larger", () =>
+        {
+            float Of(float intensity, Cause c) { var l = Limits.For(Quality.High); l.Intensity = intensity; var s = new Stage(l); s.Step(0f, eye); return Newest(s, new Picture(), Rig.Blast(0, 30, 0, 12, cause: c)); }
+            foreach (var c in new[] { Cause.Shell, Cause.Magazine }) foreach (float x in new[] { 0.25f, 0.5f, 1.5f }) Check(MathF.Abs(Of(x, c) / Of(1f, c) - x) < 0.01f, $"{c} at {x} is {Of(x, c) / Of(1f, c):F2} of the usual");
+        });
+
+        Test("scale: Intensity and Amount count from the next blast on when they change in a fight", () =>
+        {
+            var l = Limits.For(Quality.High); var s = new Stage(l); s.Step(0f, eye); int Births() { var p = new Picture(); s.Fill(p); int n = 0; for (int i = 0; i < p.EmitterCount; i++) n += (int)p.Emitters[i].Count; return n; }
+            float full = Newest(s, new Picture(), Rig.Blast(0, 30, 0, 12, cause: Cause.Magazine)); l.Intensity = 0.5f; float half = Newest(s, new Picture(), Rig.Blast(400, 30, 0, 12, cause: Cause.Magazine)); Check(MathF.Abs(half / full - 0.5f) < 0.01f, $"{full:F1} m, then {half:F1} m");
+            int Count(float amount) { l = Limits.For(Quality.High); s = new Stage(l); s.Step(0f, eye); l.Amount = amount; s.Begin(Rig.Blast(0, 30, 0, 12)); s.Step(1f / 60f, eye); return Births(); } int few = Count(0.5f), many = Count(2f); Check(many > few * 2, $"{few} bits at 0.5, {many} at 2");
         });
 
         Test("stage: a shift moves clouds, lamps, waves and marks, and nothing else", () =>

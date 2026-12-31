@@ -1,4 +1,4 @@
-// Shared by every shader. Layouts must match src/Gpu/Inputs.cs, which explains every field.
+// Shared by every shader. Layouts must match src/Gpu/Inputs.cs, and that of Swell src/Gpu/Swell.cs. They explain every field. Parcel and Spark are known only here.
 cbuffer Frame : register(b0)
 {
     float4x4 ViewProj, InvViewProj;
@@ -25,7 +25,7 @@ struct Cloud
 };
 struct Lamp { float4 At, Light; };         // w = reach; rgb, w = glare radius
 struct Front { float4 At, Wave, Side; };   // w = radius; old radius, strength, thickness, mist; half space, seed
-struct Mark { float4 At, Ring, Shock; };   // w = age; radius, height, foam radius, foam; patch radius, strength, seed, size
+struct Mark { float4 At, Ring, Shock; };   // w = age; radius, height, foam radius, foam; patch radius, strength, packed shift of the origin, size
 struct Emitter
 {
     float4 At, Way, Speed, Carry, Body, Stuff;

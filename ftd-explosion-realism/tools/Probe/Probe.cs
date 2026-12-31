@@ -44,7 +44,7 @@ namespace ExplosionRealismProbe
     [DefaultExecutionOrder(499)] public sealed class Hold : MonoBehaviour { public Action Do; private void LateUpdate() => Do?.Invoke(); }
 
     [DefaultExecutionOrder(-30000)] // so that the camera stands right before the game looks at it
-    public sealed class Probe : MonoBehaviour
+    public sealed partial class Probe : MonoBehaviour
     {
         public string Folder;
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -548,7 +548,8 @@ namespace ExplosionRealismProbe
             foreach (var w in list) { var s = (ParticleSystem)w.GetType().GetMethod("GetSystem").Invoke(w, null); if (s == null) continue; string full = s.name; for (var t = s.transform.parent; t != null; t = t.parent) full = t.name + "/" + full; string key = s.name + " of " + s.transform.root.name; kinds.TryGetValue(key, out int n); kinds[key] = n + 1; if (n == 0 && told++ < 40) Describe("live " + full, s.transform); }
             foreach (var k in kinds) Say($"live: {k.Value} x {k.Key}"); foreach (var m in Flying.Objects.Take(1)) Describe("a missile", m.transform);
             yield return Pause(2f);
-            SetMod(true); yield return Pause(6f); Shoot("engines-ours"); Stats("engines"); SetMod(false); yield return Pause(4f); Shoot("engines-stock"); // the same view
+            SetMod(true); yield return Pause(6f); Shoot("engines-ours"); Stats("engines"); Say($"engines near by: {Engines()}");
+            var (was, saw) = (eye, look); AtShip(new Vector3(0f, 900f, -7500f), Vector3.zero); yield return Pause(6f); Say($"engines from 7.5 km, where they are the game's: {Engines()}"); AtShip(was, saw); yield return Pause(6f); Say($"near by again: {Engines()}"); SetMod(false); yield return Pause(4f); Shoot("engines-stock"); // the same view
             var pads = Pads(); var first = pads.Count == 0 ? Vector3.zero : (Vector3)pads[0].LocalPosition; var near = pads.Where(p => ((Vector3)p.LocalPosition - first).magnitude < 25f).ToList(); // the launchers around the first one, seen from close by
             salvo.AddRange(near); if (near.Count > 0) { var c = Vector3.zero; foreach (var p in near) c += (Vector3)p.LocalPosition / near.Count; Say($"{pads.Count} launchers, {near.Count} around {c}"); AtShip(c + new Vector3(38f, 24f, -30f), c + new Vector3(0f, 10f, 4f)); }
             else AtShip(new Vector3(far * 2f + 20f, far * 0.5f + 6f, -far * 1.2f - 10f), new Vector3(0f, far * 0.5f + 6f, far * 0.3f));
@@ -593,6 +594,9 @@ namespace ExplosionRealismProbe
         // How many of the game's particle systems and ribbons are hidden now. Without the mod it must be none.
         private static int Hidden() { int n = 0; foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>()) if ((r is ParticleSystemRenderer || r is TrailRenderer) && r.forceRenderingOff) n++; return n; }
 
+        /// <summary>The two systems that all engines and all steam vents share. Those of our vents are shrunk, the others have their full size and must be drawn.</summary>
+        private static string Engines() { string s = ""; foreach (var p in Resources.FindObjectsOfTypeAll<ParticleSystem>()) { if (!p.gameObject.activeInHierarchy || !p.name.StartsWith("FuelEngineSmoke") && !p.name.StartsWith("SteamVenting")) continue; var all = new ParticleSystem.Particle[Mathf.Max(p.particleCount, 1)]; int n = p.GetParticles(all); s += $"{p.name} {n} particles, {all.Take(n).Count(q => q.startSize > 1e-3f)} at full size, drawn={!p.GetComponent<Renderer>().forceRenderingOff}  "; } return s.Length > 0 ? s : "none"; }
+
         // The game's smoke must come back whenever ours goes, and ours must stand still in a pause and stay in place when the origin moves.
         private IEnumerator SmokeChecks()
         {
@@ -601,7 +605,7 @@ namespace ExplosionRealismProbe
             frozen = true; for (int i = 0; i < 6; i++) yield return null; var a = Take(); yield return Pause(1f); var b = Take(); Say($"smoke paused: pictures 1 s apart differ {Difference(a, b)}"); Destroy(b);
             shifts = 0; var frame = PlanetList.MainFrame; frame.MoveFrame(new UniversalTransform(frame.Coords.UniversalPosition + new Vector3d(700, 0, 900), frame.Coords.UniversalRotation)); yield return null; yield return null; yield return null;
             b = Take(); Say($"smoke, origin moved ({shifts} shifts): pictures before and after differ {Difference(a, b)}"); Save(a, "smoke-shift-0"); Save(b, "smoke-shift-1"); frozen = false; Time.timeScale = 1f; yield return Pause(1.5f); Shoot("smoke-shift-2-later"); Stats("smoke after the shift");
-            smoke.SetValue(settings, false); yield return null; yield return null; Say($"smoke switched off in the settings: {Hidden()} hidden"); yield return Pause(1.5f); Shoot("smoke-switch-off"); smoke.SetValue(settings, true); yield return Pause(1f); Say($"and on again: {Hidden()} hidden"); Stats("smoke on again");
+            smoke.SetValue(settings, false); yield return null; yield return null; Say($"smoke switched off in the settings: {Hidden()} hidden, {Engines()}"); yield return Pause(1.5f); Shoot("smoke-switch-off"); smoke.SetValue(settings, true); yield return Pause(1f); Say($"and on again: {Hidden()} hidden"); Stats("smoke on again");
             SetMod(false); yield return null; yield return null; Say($"mod off: {Hidden()} hidden"); SetMod(true); yield return Pause(1.5f); Say($"mod on: {Hidden()} hidden"); Stats("mod on again");
         }
 
@@ -642,7 +646,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else if (mode == "sunny") yield return Sunny(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else if (mode == "sunny") yield return Sunny(); else if (mode == "options") yield return Options(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 

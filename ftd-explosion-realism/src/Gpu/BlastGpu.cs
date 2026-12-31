@@ -14,7 +14,7 @@ namespace FtdExplosionRealism.Gpu
         private readonly Dictionary<string, ComObject> compute = new Dictionary<string, ComObject>();
         private readonly ComObject fullVs, overPs, boxVs, marchPs, smooth, wrap, solid, whole, over, test, always, anySide, calmPs;
         private readonly Resource frameCb, cloudCb, lampCb, frontCb, markCb, emitterCb, passCb, tideCb, latticeCb, reach, scratch, noise; private SwellShape? shape;
-        private Resource? scene, sceneDepth, raw, rawFar, half, halfFar; private TextureDesc sceneIs, depthIs; // raw: clouds as marched, half: the same without grain, then with wisps
+        private Resource? scene, sceneDepth, raw, rawFar, half, halfFar; private TextureDesc sceneIs, depthIs; // raw: clouds, plumes and flames as marched, half: the same without grain, then with wisps
         private bool ready; private int head;
         public GpuClock Clock { get; private set; } = null!;
 
@@ -78,8 +78,8 @@ namespace FtdExplosionRealism.Gpu
             float h = t.View.Height / limits.Divide, screen = h * t.View.Width / limits.Divide, zoom = new V3(p.Frame.ViewProj.A.Y, p.Frame.ViewProj.B.Y, p.Frame.ViewProj.C.Y).Length * h * 0.5f, all = 0f; int n = (int)p.Frame.March.W; var eye = p.Frame.Eye.Xyz;
             for (int k = 0; k < n; k++)
             {
-                ref var c = ref p.Clouds[(int)p.Clouds[k].Build.Z]; float r = c.Look.X * (1.2f + 0.4f * MathF.Sqrt(c.Origin.W)), wide = r * zoom / MathF.Max((c.Origin.Xyz - eye).Length, r);
-                c.Build.Y = Math.Clamp(10f + wide * 0.4f, 10f, limits.RaySteps); all += MathF.Min(4f * wide * wide, screen) * c.Build.Y;
+                ref var c = ref p.Clouds[(int)p.Clouds[k].Build.Z]; float r = c.Look.X * (1.2f + 0.4f * MathF.Sqrt(c.Origin.W) * Math.Clamp(7f / c.Look.X, 1f, 4f)) /* a small one rises and spreads further for its size */, far = (c.Origin.Xyz - eye).Length, wide = r * zoom / MathF.Max(far, r), near = r * zoom / MathF.Max(far - 0.7f * r, r); // close by, its near side covers more than its middle
+                c.Build.Y = Math.Clamp(10f + wide * 0.4f, 10f, limits.RaySteps); all += MathF.Min(4f * near * near, screen) * c.Build.Y;
             }
             float cut = limits.RayBudget * 1e6f / MathF.Max(all, 1f); if (cut < 1f) for (int k = 0; k < n; k++) { ref var c = ref p.Clouds[(int)p.Clouds[k].Build.Z]; c.Build.Y = MathF.Max(8f, c.Build.Y * cut); }
             BudgetFires(p, zoom, screen); SortPlumes(p, zoom, screen);

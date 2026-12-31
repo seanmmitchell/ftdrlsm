@@ -4,10 +4,11 @@ using FtdExplosionRealism.Core;
 namespace FtdExplosionRealism.Gpu
 {
     /// <summary>
-    /// Turns blasts into what the GPU needs: clouds, births of parcels and sparks, lamps, pressure waves, marks on the sea.
+    /// Turns blasts, fires, smoke and the deeds of pieces into what the GPU needs: clouds, births of parcels and sparks, lamps,
+    /// pressure waves, marks on the sea, flames, plumes.
     /// It keeps all ceilings and allocates nothing after its constructor. Main thread only, no Unity types.
     ///
-    /// Per frame:   Begin, Open, Follow, Grow, Trail as things happen; Step once; Fill when the camera takes its picture.
+    /// Per frame:   Sea first; Begin, Open, Follow, Grow, Trail, Show, Burns, Carry, Puff as things happen; Step once; Fill when the camera takes its picture.
     /// Step without Fill is allowed. Births then wait for the next Fill, so nothing is lost while no picture is taken.
     ///
     /// Places of parcels and sparks are relative to the Origin of their cloud, and that is NOT the place of the blast: several
@@ -21,8 +22,8 @@ namespace FtdExplosionRealism.Gpu
     /// </summary>
     public sealed partial class Stage
     {
-        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop. Shown: size of its last fireball, From: Age at which that began, Ball: how far its gas has pushed the smoke of plumes.</summary>
-        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop, Shown, From, Ball; public Pose Pose; public V3 Speed; public bool Open; }
+        /// <summary>Vented: seconds since the way out opened. Push: a second explosion in the hull, 1 to 0. Pops of them are still to come, the next at NextPop. Blast.Size is what is shown, Real the radius of the damage, Crowd what a crowd left of it, see Stage.Scale.cs. Shown: size of its last fireball, From: Age at which that began, Ball: how far its gas has pushed the smoke of plumes.</summary>
+        private struct Live { public Blast Blast; public int Id, Cloud, Vents, Pops; public float Age, Vented, Push, NextPop, Real, Crowd, Shown, From, Ball; public Pose Pose; public V3 Speed; public bool Open; }
         /// <summary>Spent and Life: age and end. Late: since its grid was built. Calm: since its last blast. Size: what Look.x moves towards.</summary>
         private struct Body { public Cloud Data; public float Life, Spent, Late, Calm, Size; public int Side, X, Y, Z; public bool Used, Built; }
 
@@ -31,15 +32,17 @@ namespace FtdExplosionRealism.Gpu
         private readonly Live[] live = new Live[Limits.MostBlasts]; private readonly Vent[] vents = new Vent[Limits.MostBlasts * Limits.MostVents];
         private readonly Body[] clouds = new Body[Limits.MostClouds]; private readonly int[] order = new int[Limits.MostClouds]; private readonly float[] key = new float[Limits.MostClouds];
         private readonly Emitter[] waiting = new Emitter[Limits.MostEmitters]; private readonly float[] weight = new float[Limits.MostEmitters]; private readonly float[] shine = new float[Limits.MostLamps];
-        private readonly Ring parcels, sparks; private readonly float fine;
+        private readonly Ring parcels, sparks; private float fine => MathF.Sqrt(limits.Parcels / 32768f) * limits.Amount; // the player may change Amount at any time
         private int waitingCount, nextId = 1, picture; private uint stamp, dice = 1; private float owed; private double now; private V3 eye;
 
         /// <summary>Lights to show now, brightest first. The game side makes a Unity light of each.</summary>
         public readonly Lamp[] Lamps = new Lamp[Limits.MostLamps]; public int LampCount { get; private set; }
+        /// <summary>Which of the Lamps are fires that last, and not blasts.</summary>
+        public readonly bool[] Lasting = new bool[Limits.MostLamps];
         /// <summary>False when nothing at all is left to simulate or draw. Then no picture needs to be submitted.</summary>
         public bool Alive { get; private set; }
         public int Blasts { get; private set; } public int CloudsInUse { get; private set; }
-        /// <summary>Blasts and births refused because a ceiling was reached.</summary>
+        /// <summary>Blasts, births, fires and plumes refused because a ceiling was reached.</summary>
         public int Dropped { get; private set; }
 
         public Stage(Limits limits)
@@ -47,7 +50,7 @@ namespace FtdExplosionRealism.Gpu
             this.limits = limits; if (limits.Clouds > Limits.MostClouds) throw new ArgumentException("too many clouds");
             for (int i = 0; i < limits.Clouds; i++) limits.Place(i, out clouds[i].X, out clouds[i].Y, out clouds[i].Z, out clouds[i].Side);
             for (int i = limits.Clouds; i < clouds.Length; i++) clouds[i].Side = 1;
-            knots = new Knot[limits.Knots]; ClearPlumes(); parcels = new Ring(limits.Parcels); sparks = new Ring(limits.Sparks); fine = MathF.Sqrt(limits.Parcels / 32768f) * limits.Amount;
+            knots = new Knot[limits.Knots]; ClearPlumes(); parcels = new Ring(limits.Parcels); sparks = new Ring(limits.Sparks);
         }
 
         /// <summary>
@@ -57,20 +60,20 @@ namespace FtdExplosionRealism.Gpu
         public int Begin(in Blast seen)
         {
             if (!seen.At.Finite || !(seen.Size > 0f && seen.Size < float.MaxValue) || (seen.At - eye).Length > limits.Range) return 0;
-            var b = seen; b.Size = MathF.Min(b.Size, Largest); if (!b.Carry.Finite) b.Carry = default; b.Normal = b.Normal.Finite ? b.Normal.Unit(default) : default; if (float.IsNaN(b.OverSea)) b.OverSea = Blast.Nothing; if (float.IsNaN(b.OverLand)) b.OverLand = Blast.Nothing;
+            var b = seen; float real = MathF.Min(b.Size, Largest), crowd = Grand(b.Cause) ? 1f : Crowd(b.At); b.Size = Shown(real, b.Cause, crowd); if (!b.Carry.Finite) b.Carry = default; b.Normal = b.Normal.Finite ? b.Normal.Unit(default) : default; if (float.IsNaN(b.OverSea)) b.OverSea = Blast.Nothing; if (float.IsNaN(b.OverLand)) b.OverLand = Blast.Nothing;
             int at = 0; float least = float.MaxValue; // a free place, or that of the blast which has the least left to do
             for (int i = 0; i < live.Length; i++) { float w = live[i].Id == 0 ? -1f : live[i].Blast.Size * (live[i].Open ? 3f : MathF.Exp(-live[i].Age)); if (w < least) { least = w; at = i; } }
-            if (least > b.Size) { Dropped++; return 0; }
+            if (least > b.Size) { Dropped++; return 0; } Remember(b.At, real); if (!Grand(b.Cause)) Crowding = crowd;
             // What is shut in gets no cloud before it has a way out.
             int cloud = b.Contact == Contact.Inside ? Anchor(b) : Take(b); bool rich = b.Cause == Cause.Magazine || b.Cause == Cause.Fuel;
-            live[at] = new Live { Blast = b, Id = nextId++, Cloud = cloud, Pose = Pose.Level(b.At), Pops = rich ? 2 + (int)MathF.Min(b.Size * 0.3f, 6f) : 0, NextPop = 0.12f }; if (nextId <= 0) nextId = 1; Alive = true;
+            live[at] = new Live { Blast = b, Real = real, Crowd = crowd, Id = nextId++, Cloud = cloud, Pose = Pose.Level(b.At), Pops = rich ? 2 + (int)MathF.Min(b.Size * 0.3f, 6f) : 0, NextPop = 0.12f }; if (nextId <= 0) nextId = 1; Alive = true;
             if (b.Contact != Contact.Inside) { live[at].Shown = b.Size; Fireball(live[at]); } BeginEffects(live[at]);
             return live[at].Id;
         }
 
         /// <summary>
         /// The openings are known, in the axes of craft. Call it again when more tears open; the newest list counts.
-        /// No openings for a blast Inside: it stays shut in, and only shakes and glows.
+        /// No openings for a blast Inside: it stays shut in, and only its flash shows.
         /// </summary>
         public void Open(int id, Vent[] list, int count, in Pose craft)
         {
@@ -90,8 +93,8 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>The blast turned out larger than the game's picture request said, for example a magazine. Never shrinks it.</summary>
         public void Grow(int id, float size, Cause cause)
         {
-            int i = Find(id); if (i < 0 || !(size > live[i].Blast.Size && size < float.MaxValue)) return; size = MathF.Min(size, Largest);
-            ref var l = ref live[i]; float had = l.Blast.Size; l.Blast.Size = size; l.Blast.Cause = cause; if (cause == Cause.Magazine || cause == Cause.Fuel) l.Pops = Math.Max(l.Pops, 3);
+            int i = Find(id); if (i < 0 || !(size > live[i].Real && size < float.MaxValue)) return; size = MathF.Min(size, Largest);
+            ref var l = ref live[i]; float had = l.Blast.Size; l.Real = size; if (Grand(cause)) l.Crowd = 1f; size = MathF.Max(Shown(size, cause, l.Crowd), had); l.Blast.Size = size; l.Blast.Cause = cause; if (cause == Cause.Magazine || cause == Cause.Fuel) l.Pops = Math.Max(l.Pops, 3);
             if (l.Blast.Contact != Contact.Inside && size > had * 1.25f && l.Age < 0.5f) { l.Cloud = Take(l.Blast); l.Shown = size; l.From = l.Age; Fireball(l); } // the small ball is swallowed by the large one
         }
 
@@ -109,28 +112,28 @@ namespace FtdExplosionRealism.Gpu
             for (int i = 0; i < live.Length; i++) { live[i].Blast.At += by; live[i].Pose.At += by; }
             for (int i = 0; i < clouds.Length; i++) { ref var o = ref clouds[i].Data.Origin; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
             for (int i = 0; i < LampCount; i++) { ref var o = ref Lamps[i].At; o.X += by.X; o.Y += by.Y; o.Z += by.Z; }
-            tide.Now.X -= by.X; tide.Now.Y -= by.Z; tide.Now.W += by.Y; lastTide.X -= by.X; lastTide.Y -= by.Z; eye += by; ShiftEffects(by); ShiftFires(by); ShiftPlumes(by);
+            tide.Now.X -= by.X; tide.Now.Y -= by.Z; tide.Now.W += by.Y; lastTide.X -= by.X; lastTide.Y -= by.Z; eye += by; for (int i = 0; i < hits.Length; i++) hits[i].At += by; ShiftEffects(by); ShiftFires(by); ShiftPlumes(by);
         }
 
         /// <summary>Forget everything at once, for example when a battle is left.</summary>
         public void Clear()
         {
             // What still lies in the GPU's rings carries stamps that never come back, so it dies with the next picture.
-            Array.Clear(live, 0, live.Length); for (int i = 0; i < clouds.Length; i++) { clouds[i].Used = clouds[i].Built = false; clouds[i].Data = default; }
+            Array.Clear(live, 0, live.Length); Array.Clear(hits, 0, hits.Length); Crowding = 1f; for (int i = 0; i < clouds.Length; i++) { clouds[i].Used = clouds[i].Built = false; clouds[i].Data = default; }
             waitingCount = LampCount = Blasts = CloudsInUse = 0; owed = 0f; parcels.Clear(); sparks.Clear(); Alive = false; ClearEffects(); ClearFires(); ClearPlumes();
         }
 
         /// <summary>Let time pass. 0 while the game is paused. Below 10 pictures a second the blast slows down rather than jump.</summary>
         public void Step(float seconds, V3 camera)
         {
-            seconds = MathF.Min(seconds, 0.1f); eye = camera; owed += seconds; now += seconds; LampCount = 0; Blasts = CloudsInUse = 0; parcels.Look(now); sparks.Look(now);
+            seconds = MathF.Min(seconds, 0.1f); eye = camera; owed += seconds; now += seconds; LampCount = 0; Blasts = CloudsInUse = 0; parcels.Look(now); sparks.Look(now); StepCrowd(seconds);
             for (int i = 0; i < live.Length; i++)
             {
                 ref var l = ref live[i]; if (l.Id == 0) continue; l.Age += seconds; Blasts++;
                 if (l.Open) Jets(ref l, i, seconds); else if (l.Pops > 0 && l.Blast.Contact != Contact.Inside) CookOff(ref l);
                 Light(l, i); if (!l.Open && l.Age > Lasts(l)) l.Id = 0;
             }
-            bool any = false;
+            ShareLight(); bool any = false;
             for (int i = 0; i < clouds.Length; i++)
             {
                 ref var c = ref clouds[i]; if (!c.Used) continue; ref var d = ref c.Data; d.Origin.W += seconds; c.Late += seconds; c.Spent += seconds; c.Calm += seconds;
@@ -141,7 +144,7 @@ namespace FtdExplosionRealism.Gpu
         }
 
         /// <summary>
-        /// Write clouds, births, lamps, waves and marks, and Step, March and Count of the frame data. The game side fills the rest
+        /// Write clouds, births, lamps, pressure waves, marks, fires, plumes and the waves of the sea, and Step, March and Count of the frame data. The game side fills the rest
         /// of the frame data before or after, so nothing of it may be read here. Step.x is longer than 0.1 s if pictures were left out: shaders then take several steps.
         /// </summary>
         public void Fill(Picture p)
@@ -244,30 +247,30 @@ namespace FtdExplosionRealism.Gpu
 
         private void Fireball(in Live l)
         {
-            var b = l.Blast; if (b.Medium != Medium.Deep) Burst(l.Cloud, b, b.At, b.Size, b.Seed); // what a deep blast shows is water
+            var b = l.Blast; if (b.Medium != Medium.Deep) Burst(l.Cloud, b, b.At, b.Size, b.Seed, Stays(l.Crowd)); // what a deep blast shows is water
         }
 
         /// <summary>
         /// A ball of gas that swells as one: speed grows with the distance from the middle and all brake together, so the lumps keep
         /// their order, and each swells by the same factor as the ball, so they go on overlapping. Parcels.hlsl does its half of this.
         /// </summary>
-        private void Burst(int cloud, in Blast b, V3 at, float s, uint seed)
+        private void Burst(int cloud, in Blast b, V3 at, float s, uint seed, float stay)
         {
             if (!HasGrid(cloud)) return; bool wet = b.Medium == Medium.Sea, half = b.Normal.Length > 0.5f || wet;
             float wide = Swells(b.Cause), heat = b.Cause switch { Cause.Flak => 1.1f, Cause.Fuel => 1.25f, Cause.Magazine => 1.6f, _ => 1.4f }, soot = b.Cause switch { Cause.Fuel => 110f, Cause.Magazine => 95f, _ => 75f };
-            int n = (int)(MathF.Min(40f + 15f * s * s, 5200f) * fine); if (n < 8) n = 8; float r = s * 0.22f, brake = 22f / MathF.Sqrt(s), lump = 2.6f * r / MathF.Pow(half ? n * 2f : n, 1f / 3f), last = b.Cause == Cause.Fuel ? 1.35f : b.Cause == Cause.Flak ? 0.7f : 1f; if (wet) last *= 0.8f;
+            int n = (int)(MathF.Min(40f + 15f * s * s, 5200f) * fine); if (n < 8) n = 8; float r = s * 0.22f, brake = 22f / MathF.Sqrt(s), lump = 2.6f * r / MathF.Pow(half ? n * 2f : n, 1f / 3f), last = b.Cause == Cause.Fuel ? 1.35f : b.Cause == Cause.Flak ? 0.7f : 1f; if (wet) last *= 0.8f; last *= stay;
             Emit(cloud, Kind.Smoke, Shape.Ball, n, new F4(Local(cloud, at), r), new F4(b.Normal.Unit(V3.Up), half ? 1f : 2f), new F4(0f, (s * wide - r) * brake, s * 0.12f, 0.02f), new F4(b.Carry, brake),
                 new F4(lump * 0.75f, lump * 1.5f, (3f + s * 0.42f) * last, (5f + s * 0.95f) * last), new F4(wet ? heat * 0.95f : heat, (wet ? 0.35f : 1f) * soot * s * s / n, wet ? 0.42f : 0f, b.Medium == Medium.Ground ? 0.45f : 0f), seed);
             float stays = half && !wet ? MathF.Max(0f, 1f - b.Carry.Length / 8f) : 0f; // where it struck smoulders on, and that makes the stem below the cap. Whoever waits for its birth cannot move, so not on a fast ship
             if (stays > 0.1f && s > 3f)
             {
-                int d = (int)(n * 0.22f * stays); float lasts = 3f + 0.3f * s; Emit(cloud, Kind.Smoke, Shape.Ball, d, new F4(Local(cloud, at), s * 0.28f), new F4(b.Normal.Unit(V3.Up), 0.25f), new F4(s * 0.15f, s * 0.9f, s * 0.12f, lasts), new F4(b.Carry, 1.5f),
-                    new F4(s * 0.10f, s * 0.20f, 2.5f + s * 0.3f, 4f + s * 0.6f), new F4(0.42f, 26f * s * s / MathF.Max(d, 1), 0f, b.Medium == Medium.Ground ? 0.35f : 0f), seed + 9u);
+                int d = (int)(n * 0.22f * stays); float lasts = (3f + 0.3f * s) * stay; Emit(cloud, Kind.Smoke, Shape.Ball, d, new F4(Local(cloud, at), s * 0.28f), new F4(b.Normal.Unit(V3.Up), 0.25f), new F4(s * 0.15f, s * 0.9f, s * 0.12f, lasts), new F4(b.Carry, 1.5f),
+                    new F4(s * 0.10f, s * 0.20f, (2.5f + s * 0.3f) * stay, (4f + s * 0.6f) * stay), new F4(0.42f, 26f * s * s / MathF.Max(d, 1), 0f, b.Medium == Medium.Ground ? 0.35f : 0f), seed + 9u);
             }
             if (b.Medium == Medium.Ground)
             {
                 int d = (int)(n * 0.30f); Emit(cloud, Kind.Smoke, Shape.Ring, d, new F4(Local(cloud, at), s * 0.35f), new F4(V3.Up, 1f), new F4(s * 0.8f, s * 3.4f, s * 0.3f, 0.12f), new F4(b.Carry, 2.6f),
-                    new F4(s * 0.07f, s * 0.15f, 5f + s * 0.5f, 8f + s * 1.1f), new F4(0f, 16f * s * s / MathF.Max(d, 1), 0f, 0.9f), seed + 3u);
+                    new F4(s * 0.07f, s * 0.15f, (5f + s * 0.5f) * stay, (8f + s * 1.1f) * stay), new F4(0f, 16f * s * s / MathF.Max(d, 1), 0f, 0.9f), seed + 3u);
             }
             clouds[cloud].Data.Floor.W = MathF.Max(clouds[cloud].Data.Floor.W, (wet ? 0.3f : 1f) * s / clouds[cloud].Size); // the sea takes most of the heat
             clouds[cloud].Calm = 0f;
@@ -277,7 +280,7 @@ namespace FtdExplosionRealism.Gpu
         private void CookOff(ref Live l)
         {
             if (l.Age < l.NextPop) return; l.Pops--; l.NextPop = l.Age + 0.08f + 0.35f * Roll(); float s = l.Blast.Size * (0.25f + 0.25f * Roll());
-            var way = new V3(Roll() - 0.5f, Roll() * 0.8f - 0.1f, Roll() - 0.5f).Unit(V3.Up); l.Push = 1f; Burst(l.Cloud, l.Blast, l.Blast.At + way * (l.Blast.Size * (0.4f + 0.4f * Roll())) + l.Blast.Normal * s, s, l.Blast.Seed + (uint)l.Pops * 77u + 5u);
+            var way = new V3(Roll() - 0.5f, Roll() * 0.8f - 0.1f, Roll() - 0.5f).Unit(V3.Up); l.Push = 1f; Burst(l.Cloud, l.Blast, l.Blast.At + way * (l.Blast.Size * (0.4f + 0.4f * Roll())) + l.Blast.Normal * s, s, l.Blast.Seed + (uint)l.Pops * 77u + 5u, Stays(l.Crowd));
         }
 
         private static float Lasts(in Live l) => 0.8f + l.Blast.Size * 0.11f;
@@ -291,7 +294,7 @@ namespace FtdExplosionRealism.Gpu
 
         private void Jets(ref Live l, int index, float seconds)
         {
-            var b = l.Blast; float s = b.Size, fire = FireLasts(l), tail = 5f + 0.9f * s; l.Vented += seconds; float u = l.Vented, left = 1f - u / (fire + tail); if (left <= 0f || !HasGrid(l.Cloud)) { l.Open = false; return; }
+            var b = l.Blast; float s = b.Size, fire = FireLasts(l), tail = (5f + 0.9f * s) * Stays(l.Crowd); l.Vented += seconds; float u = l.Vented, left = 1f - u / (fire + tail); if (left <= 0f || !HasGrid(l.Cloud)) { l.Open = false; return; }
             if (l.Pops > 0 && u > l.NextPop) { l.Pops--; l.NextPop = u + 0.15f + 0.5f * Roll(); l.Push = 0.6f + 0.4f * Roll(); } l.Push *= MathF.Exp(-seconds / 0.16f);
             float all = 0.5f; for (int v = 0; v < l.Vents; v++) all += Throat(vents[index * Limits.MostVents + v], s);
             float shove = Shove(l), tight = Math.Clamp(MathF.Sqrt(0.4f * s * s / all), 0.6f, 1.5f), smoulder = MathF.Pow(left, 1.4f) * (0.75f + 0.25f * MathF.Sin(u * 3.1f + b.Seed % 7)); const float brake = 3.6f; // a small opening makes a long tongue
@@ -312,7 +315,7 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>A white flash, then the light of the fire until that is dark itself. From within a hull it comes out of the two largest openings.</summary>
         private void Light(in Live l, int index)
         {
-            var b = l.Blast; float s = b.Size, flash = 9f * MathF.Exp(-l.Age / (0.035f + s * 0.004f)); bool deep = b.Medium == Medium.Deep;
+            var b = l.Blast; float s = b.Size, flash = 9f * Bright(s) * MathF.Exp(-l.Age / (0.035f + s * 0.004f)); bool deep = b.Medium == Medium.Deep;
             if (b.Contact != Contact.Inside)
             {
                 float glow = deep ? 0f : 2.2f * Fades(l.Age / (0.3f + s * 0.085f)) * Ease(1f - l.Age / Lasts(l), 0.3f) * (0.85f + 0.15f * MathF.Sin(l.Age * 23f + (b.Seed & 7)));
@@ -326,11 +329,11 @@ namespace FtdExplosionRealism.Gpu
         }
 
         /// <summary>Keeps the brightest lamps, in order.</summary>
-        private void Shine(V3 at, float flash, float glow, float reach, float seen, bool deep)
+        private void Shine(V3 at, float flash, float glow, float reach, float seen, bool deep, bool lasting = false)
         {
             float all = flash + glow; if (all < 0.05f) return; var lamp = new Lamp { At = new F4(at, reach), Light = deep ? new F4(all * 0.35f, all * 0.8f, all * 0.7f, 0f) /* through water */ : new F4(all, flash * 0.78f + glow * 0.42f, flash * 0.52f + glow * 0.12f, seen) };
             float w = lamp.Light.X * lamp.At.W / ((lamp.At.Xyz - eye).Length + lamp.At.W); int i = LampCount; if (i == limits.Lamps && w <= shine[i - 1]) return; if (i < limits.Lamps) LampCount++; else i--;
-            for (; i > 0 && shine[i - 1] < w; i--) { shine[i] = shine[i - 1]; Lamps[i] = Lamps[i - 1]; } shine[i] = w; Lamps[i] = lamp;
+            for (; i > 0 && shine[i - 1] < w; i--) { shine[i] = shine[i - 1]; Lamps[i] = Lamps[i - 1]; Lasting[i] = Lasting[i - 1]; } shine[i] = w; Lamps[i] = lamp; Lasting[i] = lasting;
         }
 
         /// <summary>

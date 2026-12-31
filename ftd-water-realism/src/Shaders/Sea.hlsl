@@ -1,5 +1,5 @@
-// Water that the ship itself moves: bow wave, wake and the wash along the hull. It is a linear shallow water
-// solver on a grid that scrolls with the ship, added on top of the game's waves for display only.
+// What ships and land add to the game's waves: bow wave, wake, the wash along the hull, and waves that hulls and shores throw
+// back. It carries the foam as well. It is a linear shallow water solver on a grid that scrolls with the ship, for display only.
 #include "Common.hlsli"
 #include "Waves.hlsli"
 
@@ -25,7 +25,7 @@ float Submerged(float3 w)
     int2 w = (int2)Region.xy + (int2)id.xy; int2 o = w - (int2)Grid.xy;
     if (any(o < 0) || any(o >= GridN())) return;
     float2 c = CellCentre(w); float y = WaveHeight(c), sum = 0;
-    // Nine samples spread over two cells round off the block shape, otherwise every step sends out a sharp ripple.
+    // Nine samples spread over about one and a half cells round off the block shape, otherwise every step sends out a sharp ripple.
     for (int i = 0; i < 9; i++) { float2 q = c + (float2(i % 3, i / 3) - 1) * Grid.z * 0.7; sum += Submerged(float3(q.x, y, q.y)); }
     uint2 t = (uint2)(w & GridN() - 1);
     HullOut[t] += sum / 9;

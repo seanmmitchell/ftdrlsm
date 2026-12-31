@@ -49,7 +49,7 @@ sealed unsafe class Rig : IDisposable
     /// <summary>Linear rgba. Only with Linear.</summary>
     public float[] Pixels() { var b = Bytes(); var f = new float[b.Length / 2]; for (int i = 0; i < f.Length; i++) f[i] = (float)BitConverter.ToHalf(b, i * 2); return f; }
     public float[] Empty() { Background(); return Pixels(); }
-    /// <summary>Four numbers for every parcel in use: place relative to its cloud, and age.</summary>
+    /// <summary>The whole ring of parcels as the card holds it, 64 bytes each, also those not in use.</summary>
     public byte[] Parcels() => G.ReadBack(Blasts.Parcels, Picture.ParcelBytes);
 
     public void Dispose() { G.Unbind(); Blasts.Dispose(); Colour.Dispose(); Depth.Dispose(); frame.Dispose(); full.Dispose(); ground.Dispose(); solid.Dispose(); write.Dispose(); both.Dispose(); }

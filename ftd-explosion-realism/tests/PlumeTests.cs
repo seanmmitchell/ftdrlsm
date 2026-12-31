@@ -79,7 +79,7 @@ static class PlumeTests
             // A trail along x, and 0.6 s after the blast: the thickest smoke within 4 m of the middle, how far it lies to the side and how wide it is.
             (float thick, float side, float wide) After(float z, bool blast, Contact contact = Contact.Free, V3 shift = default)
             {
-                var s = new Stage(Limits.For(Quality.High)); var p = new Picture(); var smoke = Smoke.Rocket(0.5f, 9f); s.Step(0, far); var end = Fly(s, 7, new V3(-86, 30, 0), new V3(80, 0, 0), 1.5f, smoke); if (blast) { var b = Rig.Blast(0, 30, z, 12); b.Contact = contact; s.Begin(b); }
+                var s = new Stage(Limits.For(Quality.High)); var p = new Picture(); var smoke = Smoke.Rocket(0.5f, 9f); s.Step(0, far); var end = Fly(s, 7, new V3(-86, 30, 0), new V3(80, 0, 0), 1.5f, smoke); if (blast) { var b = Rig.Blast(0, 30, z, 12, cause: Cause.Magazine); /* a shell of this size is shown smaller */ b.Contact = contact; s.Begin(b); }
                 Fly(s, 7, end, new V3(80, 0, 0), 0.3f, smoke); s.Shift(shift); for (int k = 0; k < 18; k++) s.Step(1f / 60f, far + shift); s.Fill(p); float thick = 0, side = 0, wide = 0; int n = 0;
                 for (int i = 0; i < p.PuffCount; i++) { var u = p.Puffs[i]; var at = u.A.Xyz - shift; Check(at.Finite && u.A.W > 0f && u.A.W < 60f && u.CutA.W >= 0f, $"piece {i} at {at.X} {at.Y} {at.Z}, {u.A.W} m wide"); if (i > 0) Check((p.Puffs[i - 1].A.Xyz - u.B.Xyz).Length < 1e-3f, $"a gap at {i}"); if (MathF.Abs(at.X) > 4f) continue; thick = MathF.Max(thick, u.CutA.W); side += at.Z; wide = MathF.Max(wide, u.A.W); n++; }
                 for (float t = 0; s.Alive && t < 90; t += 1f / 15f) s.Step(1f / 15f, far + shift); Check(!s.Alive && s.KnotsUsed == 0, "something stays"); return (thick, n > 0 ? side / n : 0, wide);
@@ -95,7 +95,7 @@ static class PlumeTests
             foreach (var q in Enum.GetValues<Quality>())
             {
                 var l = Limits.For(q); var s = new Stage(l); var p = new Picture(); s.Step(0, far); int most = 0; var smoke = Smoke.Funnel(0.8f, 1f, 14f, new V3(0.1f, 0.1f, 0.1f)); s.Wind = new V3(6, 0, 2);
-                for (int k = 0; k < 600; k++) { for (int i = 1; i <= 12; i++) s.Puff(i, new V3(i * 9, 12, i % 4 * 9), new V3(0, 6, 0), smoke); if (k % 6 == 0) s.Begin(Rig.Blast(k * 7 % 110, 14 + k % 9, k * 3 % 40, 4 + k % 11)); s.Step(1f / 30f, far); s.Fill(p); most = Math.Max(most, s.KnotsUsed); Check(s.KnotsUsed <= l.Knots && p.PuffCount <= l.Knots, $"{q}: {s.KnotsUsed} knots"); }
+                for (int k = 0; k < 600; k++) { for (int i = 1; i <= 12; i++) s.Puff(i, new V3(i * 9, 12, i % 4 * 9), new V3(0, 6, 0), smoke); if (k % 6 == 0) s.Begin(Rig.Blast(k * 7 % 110, 14 + k % 9, k * 3 % 40, 4 + k % 11, cause: Cause.Magazine)); /* shells would shrink in this crowd */ s.Step(1f / 30f, far); s.Fill(p); most = Math.Max(most, s.KnotsUsed); Check(s.KnotsUsed <= l.Knots && p.PuffCount <= l.Knots, $"{q}: {s.KnotsUsed} knots"); }
                 Note($"{q}: at most {most} of {l.Knots} knots"); for (float t = 0; s.Alive && t < 90; t += 1f / 15f) s.Step(1f / 15f, far); Check(!s.Alive && s.KnotsUsed == 0, $"{q}: something stays");
             }
         });

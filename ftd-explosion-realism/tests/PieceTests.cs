@@ -26,7 +26,7 @@ static class PieceTests
 
     private static void Shapes()
     {
-        Test("pieces: every shape is closed, faces outwards, fills its box and keeps its ceilings", () =>
+        Test("pieces: every shape is closed, faces outwards, stays in its box and keeps its ceilings", () =>
         {
             int most = 0, sum = 0, bad = 0; string first = "";
             for (int n = 0; n < shapes.All.Length; n++)

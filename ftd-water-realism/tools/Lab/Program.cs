@@ -1,5 +1,6 @@
 // Runs the GPU water on its own device with a test ship and saves pictures. Same code and shaders as in the game.
-// Lab <shader folder> <lab shader folder> <output folder> [scene=storm|moderate|calm] [seconds=12] [views=bow,deck,side,above] [map=file] [size=1600x900]
+// Lab <shader folder> <lab shader folder> <output folder> [scene=storm|moderate|calm|stopped] [seconds=12] [views=bow,deck,side,above] [map=file] [size=1600x900]
+// There are more options and views: look for Opt and for the names of the views below.
 using System.IO.Compression;
 using System.Numerics;
 using FtdWaterRealism.Core;
@@ -40,7 +41,7 @@ unsafe
         rock = new DeckMap(n, n, 1f, -n / 2f, -n / 2f, top, low); rockBody = new CraftBody(g, rock, options.DeckCells);
         land = new float[128 * 128]; for (int z = -64; z < 64; z++) for (int x = -64; x < 64; x++) land[(z & 127) * 128 + (x & 127)] = Height((x + 0.5f) * 4, (z + 0.5f) * 4);
     }
-    Half[]? sky = Opt("sky", "") is { Length: > 0 } cube ? Sky(cube) : null; bool skySet = false; // six faces saved by the probe
+    Half[]? sky = Opt("sky", "") is { Length: > 0 } cube ? Sky(cube) : null; bool skySet = false; // six faces saved by the probe, or the map that the mod has learnt
     var input = new FrameInput { DrawSea = true, DrawDeck = Opt("sheet", "1") == "1", DrawSpray = Opt("spray", "1") == "1" };
     var sunDir = Vector3.Normalize(new Vector3(0.45f, float.Parse(Opt("sun", "0.55")), 0.6f)); float time = 0f, dt = 1f / 60f; sea.Time = float.Parse(Opt("start", "0")); var pos = new Vector3(0, 0, 0); float heave = 0, heaveV = 0, pitch = 0, pitchV = 0, roll = 0, rollV = 0; Pose pose = Pose.Level(0f);
     float half = map.Length * map.Size * 0.42f, beam = MathF.Max(map.Width * map.Size * 0.3f, 4f);
@@ -144,7 +145,8 @@ static Half[] Sky(string file)
         float a = ((x + 0.5f) / 256 - 0.5f) * 2 * MathF.PI, e = MathF.Abs(0.5f - (y + 0.5f) / 128) * MathF.PI, haze = 0.9f * MathF.Exp(-MathF.Sin(e) * 7); var d = new Vector3(MathF.Sin(a) * MathF.Cos(e), MathF.Sin(e), MathF.Cos(a) * MathF.Cos(e)); var m = Vector3.Abs(d); int f; float u, v, w;
         if (m.X >= m.Y && m.X >= m.Z) { f = d.X > 0 ? 0 : 1; w = m.X; u = d.X > 0 ? -d.Z : d.Z; v = -d.Y; } else if (m.Y >= m.Z) { f = d.Y > 0 ? 2 : 3; w = m.Y; u = d.X; v = d.Y > 0 ? d.Z : -d.Z; } else { f = d.Z > 0 ? 4 : 5; w = m.Z; u = d.Z > 0 ? d.X : -d.X; v = -d.Y; }
         int px = Math.Clamp((int)((u / w * 0.5f + 0.5f) * n), 0, n - 1), py = Math.Clamp((int)((v / w * 0.5f + 0.5f) * n), 0, n - 1), at = ((f * n + py) * n + px) * 4;
-        for (int c = 0; c < 3; c++) o[(y * 256 + x) * 4 + c] = (Half)float.Lerp(MathF.Pow(b[at + c] / 255f, 2.2f), c == 0 ? 0.736f : c == 1 ? 0.669f : 0.672f, haze); // as Hazed in Water.hlsl o[(y * 256 + x) * 4 + 3] = (Half)1f;
+        for (int c = 0; c < 3; c++) o[(y * 256 + x) * 4 + c] = (Half)float.Lerp(MathF.Pow(b[at + c] / 255f, 2.2f), c == 0 ? 0.736f : c == 1 ? 0.669f : 0.672f, haze); // as Hazed in Water.hlsl
+        o[(y * 256 + x) * 4 + 3] = (Half)1f;
     }
     return o;
 }

@@ -84,6 +84,6 @@ static unsafe class SeaTests
     {
         var r = new Rig(g, Quality.Medium) { Storm = 3f }; float x = 0, z = 0; level = float.MinValue;
         for (int i = 0; i < 1600; i++) { float u = i % 40 * 1.5f + place * 70f - 100f, v = i / 40 * 1.5f + place * 60f - 90f; r.Eye = new(u + 40, 12, v - 15); float h = r.Water(u, v); if (h > level) { level = h; x = u; z = v; } }
-        r.Eye = new(x + 40, 12, z - 15); r.Look = new(x, 5, z); r.Step(0f); var b = Rig.Blast(x, level + over, z, 12, 3); b.OverSea = over; b.Medium = over < 0f ? Medium.Deep : Medium.Sea; r.Stage.Begin(b); return r;
+        r.Eye = new(x + 40, 12, z - 15); r.Look = new(x, 5, z); r.Step(0f); var b = Rig.Blast(x, level + over, z, 12, 3, cause: Cause.Magazine); /* shown in full, which a shell is not */ b.OverSea = over; b.Medium = over < 0f ? Medium.Deep : Medium.Sea; r.Stage.Begin(b); return r;
     }
 }

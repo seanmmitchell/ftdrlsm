@@ -4,7 +4,7 @@
 cd "$(dirname "$0")/../.." || exit 1
 D=$(head -1 .dotnet-path | tr -d '\r'); out=$1; shift; mkdir -p build
 n=0; until mkdir build/lab.lock 2>/dev/null; do n=$((n+1)); [ $n -gt 200 ] && { echo "build/lab.lock is in the way, delete it"; exit 1; }; sleep 0.3; done; trap 'rmdir build/lab.lock 2>/dev/null' EXIT INT TERM
-[ -f tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll ] || "$D" build tools/ShaderCompiler/ShaderCompiler.csproj -c Release -v q -nologo > /dev/null
+[ tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll -nt tools/ShaderCompiler/Program.cs ] || "$D" build tools/ShaderCompiler/ShaderCompiler.csproj -c Release -v q -nologo > /dev/null
 C=tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll
 "$D" $C src/Shaders build/shaders > build/shaders.log 2>&1; ok=$?; grep -vE 'X3556|X4000|X3571|X3579|up to date, 0 failed' build/shaders.log; [ $ok = 0 ] || exit 1
 "$D" $C tools/Lab/Shaders build/lab | grep -vE 'X3556|up to date, 0 failed'

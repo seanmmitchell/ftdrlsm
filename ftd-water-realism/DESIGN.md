@@ -4,7 +4,7 @@
 
 1. **Never change wave shape.** Buoyancy, AI and multiplayer read wave height from `WaveQuery`, a CPU copy of the water shader driven by the same `WaveSettings`. FtD Water Realism draws exactly that surface and adds to it only for show: wind waves, bow wave, wake, pile-up, shelter and water on deck. Wind waves fade to nothing under the leading ship.
 2. **The CPU only describes the scene.** Each picture the main thread notes where ships, waves, light and camera are. The fluid lives and is drawn on the GPU and is never read back.
-3. **Every cost has a ceiling.** Grids, drops and craft count are fixed when the mod starts. A full drop buffer overwrites its oldest drops. A frame allocates nothing.
+3. **Every cost has a ceiling.** The quality fixes grids, drops and craft count, and their memory is made at the start and when the quality changes. A full drop buffer overwrites its oldest drops. A step of the fluid allocates nothing, and drawing a picture only a few small objects.
 4. **Fail to stock.** Any error removes the mod's drawing and puts the game's own sea back.
 
 ## Own shaders without the Unity editor
@@ -22,7 +22,7 @@ Unity only loads shaders that its editor compiled. FtD Water Realism avoids that
 | --- | --- |
 | Wind waves | Two inverse FFTs, tiles of 61 m and 7.9 m. The large one also moves the mesh up and sideways, which sharpens its crests. Where it folds over itself, foam appears and lingers |
 | Sea | Shallow water on a grid that scrolls with the nearest ship. Hull volume pushed into or out of each cell makes bow wave and wake. Breaking water and wave crests leave foam that stays behind and fades |
-| Deck | Shallow water with momentum in the ship's own frame, two steps per 1/60 s. The sea around the hull is an endless reservoir at wave height that streams past at the ship's speed |
+| Deck | Shallow water with momentum in the ship's own frame, two steps per 1/60 s, or one at Low. The sea around the hull is an endless reservoir at wave height that streams past at the ship's speed |
 | Spray | Hulls and shores that meet a wave, wave tops in the wind and water leaving an edge throw drops, in jets. Drops that hit the ship wet it, drops that fall into the sea leave foam |
 | Wet ship | Darkens what is wet, with a film that mirrors the sky in the hollows |
 | Draw | Sea mesh, deck water, curtains over the side, then spray |
@@ -34,11 +34,11 @@ The fluid runs in fixed steps of 1/60 s, at most three per picture.
 
 | Folder | Job |
 | --- | --- |
-| `src/Core` | Wave height port, hull map, pose. No Unity types |
+| `src/Core` | Wave height port, hull map, what stays dry in a hull (`Enclosure`), pose. No Unity types |
 | `src/Gpu` | Direct3D layer and `WaterGpu`, which runs the stages above. No Unity types |
 | `src/Shaders` | HLSL. `//! cs_5_0 Name` marks an entry point |
-| `src/Game` | `WaterDirector` picks craft and fills the inputs, `GpuHost` hooks the camera, `StockSea` hides the game's sea, `DeckView` looks down on the ship, `HullScanner` reads its blocks |
-| `tests` | Runs the same GPU code on its own device and reads the results back. `cpu`, `only=` and `part=` run some of them without the graphics card |
+| `src/Game` | `WaterDirector` picks craft and fills the inputs, `GpuHost` hooks the camera, `StockSea` hides the game's sea, `DeckView` looks down on the ship, `HullScanner` reads its blocks, `LandScan` reads the height of the land |
+| `tests` | Runs the same GPU code on its own device and reads the results back. `cpu` leaves the graphics card alone, `only=` and `part=` run some of them |
 | `tools/Lab` | Renders a test ship to PNG in a few seconds. `cpu=1` leaves the graphics card alone, for when someone is playing. `map=` and `sky=` load a hull and a sky saved by the probe |
 | `tools/Probe` | Starts the real game with a throwaway player folder and drives a ship through a storm. Saves pictures and times rendering. `-Timing` compares cost only, `-Checks` covers diving, origin shift, on and off, and every quality |
 
@@ -62,13 +62,13 @@ The game's waves pass through everything, and rule 1 forbids changing them. The 
 ## Spray
 
 - **Veils and droplets.** Torn water and mist are soft and overlap by the hundred, so they are added up at half resolution as thickness and light, then laid over the picture once. Droplets are drawn sharp at full resolution.
-- **Spray shades itself.** Every drop adds to a coarse 3D grid of how much water is in the air. Drops look through it towards the sun and the sky, so plumes are bright on top and grey below.
+- **Spray shades itself.** Torn water and mist add to a coarse 3D grid of how much water is in the air. All drops look through it towards the sun and the sky, so plumes are bright on top and grey below.
 - **Water leaves in jets.** Noise along the hull or shore decides where a burst is strong. Even spray looks like steam.
 - Sprites thin out from the edges as they age, which turns sheets into threads and threads into drops.
 
 ## The deck
 
-`HullScanner` reads the top and bottom of every block column. That gives the outline and the volume under water, but slopes count as full blocks. `DeckView` therefore renders the ship's depth from straight above, one pixel per water cell, when the ship changes and every five seconds. Anything higher than the blocks below it is a turret, and water passes there at deck level. Narrow things that stand high above a deck, such as masts, are looked under as well.
+`HullScanner` reads the top and bottom of every block column. That gives the outline and the volume under water, but slopes count as full blocks. `DeckView` therefore renders the ship's depth from straight above, one pixel per water cell, when the ship changes, again two seconds later, and then every twenty seconds. Anything higher than the blocks below it is a turret, and water passes there at deck level. Narrow things that stand high above a deck, such as masts, are looked under as well.
 
 ## Lessons
 
@@ -97,12 +97,12 @@ The game's waves pass through everything, and rule 1 forbids changing them. The 
 - **Constants tuned on top of a fault hide it.** The shading of spray looked right only because the counter was overfull. After the fix it had to be tuned again (`Hangs` in `Spray.hlsl`, falling spray in `Sea.hlsl`).
 - **The game draws hulls for its own cameras only.** `ChunkMesh` names the camera when it queues a hull, so a camera of ours sees just the loose parts, such as propellers. Only those counted as deck. `DeckView` therefore queues the hull's meshes for its own camera, and a block of which the picture shows nothing keeps its block height.
 - **Under the sea there is only sea.** A flooded deck filled up to the surface and was drawn as a tower of water, 8 m high above every propeller of a submarine. Decks hold `DEEP` (4.5 m) at most, and hulls under water have no wet shine.
-- **Only one water over a deck.** The sea sheet and the deck's own water were both drawn there, at different heights, and the sea cut through turrets with hard edges. `Decked` now leaves the sea out up to `DEEP` above a deck. The deck's water meets the sea at the rim, and rises to it as a wave comes to bury the ship. It has to meet it along the ship's own upright, or a heeled ship shows gaps. Not in a hold that keeps the sea out, and not when water on deck is switched off: tests cover both, as both went wrong at first.
-- **A curtain of falling water is not a wall.** Drawn as a closed sheet with a foam pattern it looked printed on the hull. `FallVertex` takes the mean flow over two metres of edge, so it thins out at its ends, and `FallAt` breaks it into streams that differ in length, clear at the lip and white below. Only neighbours that are an edge themselves, at the same height, count towards that mean. At first all did, and water running past a funnel on the deck poured down inside it, into a dry hull. It reads whole cells, as blended ones mixed in the water beside a dry roof and hung a strip from its corner.
+- **Only one water over a deck.** The sea sheet and the deck's own water were both drawn there, at different heights, and the sea cut through turrets with hard edges. `Decked` now leaves the sea out up to `DEEP` above a deck. The deck's water meets the sea at the rim, and rises to it as a wave comes to bury the ship. It has to meet it along the ship's own upright, or a heeled ship shows gaps. Not in a hold that keeps the sea out, and not when water on deck is switched off. Both went wrong at first. A test covers the hold.
+- **A curtain of falling water is not a wall.** Drawn as a closed sheet with a foam pattern it looked printed on the hull. `FallVertex` takes the mean flow over some metres of edge, so it thins out at its ends, and `FallAt` breaks it into streams that differ in length, clear at the lip and white below. Only neighbours that are an edge themselves, at the same height, count towards that mean. At first all did, and water running past a funnel on the deck poured down inside it, into a dry hull. It reads whole cells, as blended ones mixed in the water beside a dry roof and hung a strip from its corner.
 - **Water runs into an open hatch, but none shows in the hull.** The deck solver lets it go in, and the drawing leaves it out: no curtain over an edge that leads into a dry hold, no lip that hangs into it, and no surface stretched from the deck to the water at the bottom of the shaft. An eye deep in a shaft counts as inside, so it sees no spray there either. Most runs have a dry deck in the calm and prove nothing about this: look for the deck volume in the probe's log.
 - **The game's box of dry air is as large as the whole ship.** At the waterline the hull is narrower, and a strip of sea beside it was missing. Where the rooms of the ship are known, the box is used only if there is water inside, and only takes water that has walls around it.
 - **A keel in the air has sea below it.** A ship that was just dropped in, with its waterline still under the keel, counted all air under its overhanging sides as dry, and the sea was missing there for some seconds. `Enclosure` takes the lowest layer as flooded then.
-- **The game's fog bank comes after our sea.** The plain game draws that fog first and its own sea on top, which adds the fog by itself. Ours is there earlier, and the fog bank took it for a flat sheet: a near wave above the horizon got the fog of the sky, a grey band with a hard edge right across the picture. Between our two command buffers `_CameraDepthTexture` therefore also holds the sea, up to 2.5 km away. Beyond that the flat sheet is right, and without its fog a pale line showed along the horizon. The depth buffer itself is untouched.
+- **The game's fog bank comes after our sea.** The plain game draws that fog first and its own sea on top, which adds the fog by itself. Ours is there earlier, and the fog bank took it for a flat sheet: a near wave above the horizon got the fog of the sky, a grey band with a hard edge right across the picture. Between our two command buffers `_CameraDepthTexture` therefore also holds the sea, up to 2.5 km away. Beyond that the flat sheet is right, and without its fog a pale line showed along the horizon. The second buffer sets the texture back. The depth buffer itself holds our sea at any distance, because the sea is drawn into it.
 - **Players scale the waves.** The game has a wave factor in its creative settings, up to three and more, so a storm of 3 m becomes 9 m. The probe sets it to 1. Look at 9 m and more as well.
 - **A hull that is put somewhere has not moved.** The sea is pushed by the change of the hulls from step to step. A ship that the game or the player moved, that was just spawned or that vanished changed the hulls too, and its whole outline splashed and stayed behind in white. `CraftBody.Follow` tells sailing from being put, and `Sudden` skips the push for that step and takes the old foam along.
 - **The game loads mods on a worker thread.** The main thread already runs frames then, so `LateUpdate` could come before `Awake` was done, and that error switched the mod off for the session. `Plugin` now hands its start to the main thread, and `WaterDirector` skips frames until it is `prepared`.
