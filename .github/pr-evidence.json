@@ -1,0 +1,8 @@
+{
+  "uiPaths": [
+    "ftd-*/src/Shaders/**",
+    "ftd-explosion-realism/src/Game/Overlay.cs",
+    "ftd-explosion-realism/src/Game/SettingsTab.cs"
+  ],
+  "allowMedia": []
+}
