@@ -5,8 +5,8 @@ namespace FtdExplosionRealism.Gpu
 {
     /// <summary>
     /// Fires that last: blocks of a craft that burn, and openings out of which the fire of a blast still licks. A craft is cut into cubes
-    /// of 12 m, and what burns in one of them is one Fire of up to 64 places, 3 m apart. Each place is a flame. How high it stands
-    /// follows from all that burns around it, so a few blocks burn low and a whole deck burns high.
+    /// of 12 m, and what burns in one of them is one Fire of up to 64 places, 3 m apart. Each place is a flame, and the 32 strongest are
+    /// drawn. How high one stands follows from all that burns around it, so a few blocks burn low and a whole deck burns high.
     /// </summary>
     public sealed partial class Stage
     {
@@ -20,7 +20,7 @@ namespace FtdExplosionRealism.Gpu
         private readonly V3[] spot = new V3[Limits.MostFires * Places], place = new V3[Limits.MostFires * Places], tilt = new V3[Limits.MostFires * Places]; // where, as last told and as shown, and which way it is blown out of an opening
         private readonly int[] ranked = new int[Limits.MostFires], strong = new int[Places]; private readonly float[] rank = new float[Limits.MostFires], weak = new float[Places]; private int fireAt;
 
-        /// <summary>Metres per second, set by the game side before Step. Flames and their smoke lean with it.</summary>
+        /// <summary>Metres per second, set by the game side before Step. Flames lean with it, and all plumes drift with it.</summary>
         public V3 Wind;
         public int FiresKnown { get; private set; } public int FiresShown { get; private set; }
 

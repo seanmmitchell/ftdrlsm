@@ -188,7 +188,7 @@ namespace FtdExplosionRealism.Gpu
             t.Srv = View(7, t.P, v, "CreateShaderResourceView");
         }
 
-        /// <summary>For tests: new memory is filled with this byte instead of whatever was there, so that reading it before writing shows every time. 0: off.</summary>
+        /// <summary>For tests: new buffers and flat textures, but not volumes, are filled with this byte instead of whatever was there, so that reading it before writing shows every time. 0: off.</summary>
         public byte Litter;
 
         private void* MakeTexture(TextureDesc d, void** init)
@@ -205,7 +205,7 @@ namespace FtdExplosionRealism.Gpu
             return r;
         }
 
-        /// <summary>Structured buffer readable and writable by shaders.</summary>
+        /// <summary>Structured buffer readable by shaders, and writable unless write is false.</summary>
         public Resource Structured(int count, int stride, void* data = null, bool write = true)
         {
             var b = new Resource(MakeBuffer(new BufferDesc { Bytes = (uint)(count * stride), Bind = BindShader | (write ? BindUnordered : 0), Misc = 64, Stride = (uint)stride }, data)) { Count = count };

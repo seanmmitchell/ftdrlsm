@@ -3,12 +3,12 @@ namespace FtdExplosionRealism.Core
     public enum Quality { Low, Medium, High, Ultra }
 
     /// <summary>
-    /// Every ceiling of the mod. All memory is made from these numbers when the mod starts and nothing grows later.
+    /// The ceilings of the mod, but for the pieces: see PieceLimits. All memory is made from these numbers when the mod starts and nothing grows later.
     /// DESIGN.md says what happens when one is reached.
     /// </summary>
     public sealed class Limits
     {
-        /// <summary>Array sizes in Common.hlsli. No quality may ask for more.</summary>
+        /// <summary>Array sizes, most of them in Common.hlsli too. Vents, blasts and knots are known only here. No quality may ask for more.</summary>
         public const int MostClouds = 64, MostLamps = 8, MostFronts = 8, MostMarks = 16, MostEmitters = 64, MostVents = 8, MostBlasts = 96, MostHearths = 24, MostFlames = 32, MostKnots = 4096;
         /// <summary>Fires that are known at once. Only the largest on the screen are drawn.</summary>
         public const int MostFires = 64;

@@ -47,7 +47,7 @@ The game has no public record of that. This is what there is:
 
 - **A blast wins over fire, fire over laser.**
 - **Fire on the host.** A `Fire` lists its cells in `BurningCells`, but a worker thread changes it, and the cell is gone when the block is. The two public numbers on the block are safer.
-- **Fire on a client.** A client has no `Fire` objects at all. It has flames: `DistributedFireManager.Instance`, private `_parents`, public `Transform`, private `_timeDictionary` from cell to the time of its last flame. A flame of one of the block's cells within 5 s means Burned. Read by reflection, on a client only, because on the host a worker writes it.
+- **Fire on a client.** A client has no `Fire` objects at all. It has flames: `DistributedFireManager.Instance`, private `_parents`, public `Transform`, private `_timeDictionary` from cell to the time of its last flame. A flame of one of the block's cells within 5 s means Burned. `PieceWatch` reads it by reflection, on a client only, because on the host a worker writes it. (`FireWatch` reads `_parents` on the host too, under the game's own lock.)
 - **Health on a client says nothing.** It is not lowered there.
 - **Order.** On the host the blast is known first. On a client it may be the other way round, so a block without a fate waits: 0.045 s on the host, 0.1 s on a client. Until then the game's piece is on the screen.
 
@@ -78,7 +78,7 @@ Matching: a slot is new if it is active, its private `_activationTime` is not ol
 - Parts per block = the table's range, by closeness to the blast (`1 - distance / size`), times volume^0.3 (at most 2), times `Amount`, times how empty the pool is, at least 2 and at most `PerBlock`. Close means many, small and fast. Far means few, large and slow.
 - `Fill` of a slope: parts are left out until the volume fits.
 - Long beams are cut across first, so that no part is longer than 3.3 times its width, except splinters.
-- Volume kept: wood at least 80 %, stone, rubber and burnt crumbs 85 %, metal only 25 %, because full plates look like bricks. The rest of glass shows as glitter.
+- Volume kept: wood at least 80 %, stone, rubber and burnt crumbs 85 %, metal at least 25 % and mostly more, because full plates look like bricks. The rest of glass shows as glitter.
 
 ## How they move
 
@@ -103,7 +103,7 @@ A rigid body with a place, a speed, a spin and a rotation. Weight is density tim
 
 **Cut.** Two or three large parts, no push, bright edges. **Struck.** 1 to 8 m/s apart from each other, no smoke.
 
-**Contacts.** A point is turned into the axes of the craft and its cell read. In a whole block it is pushed out through the nearest open side, with friction and bounce (metal 0.25, stone 0.2, wood 0.3, glass 0.1, rubber 0.6), against the speed the craft has there. Blocks that died do not count, so the breach is open. A piece cannot hit a block it was born inside of until it has once been free. Fast ones test the middle of their way as well: 90 m/s is 1.5 m in one step.
+**Contacts.** A point is turned into the axes of the craft and its cell read. In a whole block it is pushed out through the nearest open side, with friction and bounce (metal 0.25, stone 0.2, wood 0.3, glass 0.1, rubber 0.6), against the speed the craft has there. Blocks that died do not count, so the breach is open. A piece cannot hit a block it was born inside of until it has once been free. Fast ones test up to three points along their way as well: 90 m/s is 1.5 m in one step.
 
 **Sea.** `OverSea` below 0: one splash by size and speed, then drag and lift by density. Wood and rubber float and rock, the rest sinks and fades 6 m below where it went in. What was under water when it broke makes no splash. **Land.** Height only. Both are asked for in turns, `Asks` per frame, those about to arrive first, and guessed on from the last answer in between.
 
@@ -146,10 +146,10 @@ A corner has 28 bytes: place, normal and tangent as signed bytes, colour, UV as 
 | Smoke | Hot and fast, or burnt | Wisps along the way it went |
 | Embers | Hot at birth, burnt and moving | A few embers in the wind |
 | Ash | Burnt and crumbling | Grey grit, slow, carried by the wind |
-| Dust | Stone or land hit hard; crumbs hitting a deck | A small puff |
+| Dust | A block of stone or glass breaks; a piece of stone or a burnt crumb hits hard | A small puff |
 | Splash | First touch of the sea | Drops and white wisps that lean the way it flew |
 
-`Stage.Show` sorts by size on the screen and takes at most a quarter of the emitters of a picture. They hang on anchors without a grid, because a ship can burn without a blast and the dust of a real cloud is as pale as the hull. In waves the surface differs from place to place: four such anchors are enough, after that the one that fits best is used rather than one that is in use. The large pieces come first; `DebrisTrails` keeps its own share.
+`Stage.Show` sorts by size on the screen and takes at most a quarter of the emitters of a picture. They hang on anchors without a grid, because a ship can burn without a blast and the dust of a real cloud is as pale as the hull. On waves that are known one such anchor does for all of the sea within 500 m. Elsewhere the surface differs from place to place: four are enough, after that the one that fits best is used rather than one that is in use. The large pieces come first; `DebrisTrails` keeps its own share.
 
 ## Ceilings
 
@@ -184,7 +184,7 @@ Since then both are shared with up to three helper threads. Outside the game, on
 
 ## Special moments
 
-- **Pause.** 0 seconds: nothing moves, the same mesh is drawn again without being written.
+- **Pause.** 0 seconds: nothing moves, and the same mesh is drawn again. It is written anew only if the camera has moved over 10 m or the origin has shifted.
 - **Origin shift.** World places are moved. What rides on a craft is not in world axes.
 - **Turret.** A carrier like a craft, with the speed of its craft. The speed it turns with is left out at birth.
 - **Craft gone.** `Leave`: what lay on it falls.
@@ -205,6 +205,7 @@ Since then both are shared with up to three helper threads. Outside the game, on
 | `Core/PieceShapes.cs` | Shapes and cuts |
 | `Core/Pieces.cs` | Break, step, contacts, rest, priorities |
 | `Core/PieceWriter.cs` | The mesh, paint |
+| `Core/Crew.cs` | Helper threads |
 | `Gpu/Stage.Pieces.cs` | Blasts to pieces, pieces to smoke |
 | `Game/PieceDirector.cs` | Order, carriers, faults, figures |
 | `Game/PieceWatch.cs` | Who died of what, the game's piece |
@@ -213,9 +214,9 @@ Since then both are shared with up to three helper threads. Outside the game, on
 
 ## Tests
 
-On the processor, without the game: shapes are closed, face outwards and fill the box; a cut keeps its volume; nothing passes through a deck at 90 m/s; a piece on a ship that sails and turns stays where it lies; burned pieces never move outwards faster than 1 m/s; the pool never overflows; no memory is made in a step; a shift changes no picture; the same seed gives the same result; what breaks under water makes no splash; in waves no puff loses its anchor; hot bands stay within their shape and taper; the time with a full pool.
+On the processor, without the game: shapes are closed, face outwards and stay in their box; a cut keeps its volume; nothing passes through a deck at 90 m/s; a piece on a ship that sails and turns stays where it lies; burned pieces never move outwards faster than 1 m/s; the pool never overflows; no memory is made in a step; a shift changes no picture; the same seed gives the same result; what breaks under water makes no splash; in waves no puff loses its anchor; hot bands stay within their shape and taper; the time with a full pool.
 
-In the game, when the user agrees: `Probe.ps1 -Pieces -Seconds 420`. It films `pieces-blown` with and without ours, `pieces-shell`, `pieces-cook-off` and `pieces-burned`, and times four hits with and without.
+In the game, when the user agrees: `Probe.ps1 -Pieces -Seconds 420`. It films `pieces-blown` and `pieces-cook-off` with and without ours, `pieces-shell`, `pieces-burned` and `pieces-crumble`, and times four hits with and without.
 
 ## Known limits
 

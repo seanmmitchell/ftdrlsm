@@ -7,7 +7,7 @@ using FtdExplosionRealism.Gpu;
 /// <summary>
 /// The scene 'pieces': a hull side that is blown out, a structure that burns off, and single blocks of each matter, as strips over time.
 /// The real Pieces, PieceWriter, Stage and BlastGpu, on the processor. Called by Program.cs with its own arguments.
-/// Options: only=blown|burned|close|deck   times=0.1,0.5   size=640x400   quality=High   seed=1   eye=x,y,z   look=x,y,z   fov=50   sail=m/s   sun=noon|low|night   name=file name   fps=60   clouds=0
+/// Options: only=blown|burned|close|deck   times=0.1,0.5   size=640x400   quality=High   seed=1   eye=x,y,z   look=x,y,z   fov=50   sail=m/s   sun=noon|low|night   name=file name   fps=60   clouds=0   inside=1 (both sides of every face are drawn)
 /// </summary>
 static class PieceLab
 {
@@ -73,7 +73,7 @@ static class PieceLab
             string file = Path.GetFullPath(Path.Combine(args[2], O("name", "pieces") + "-" + name + ".png")); Directory.CreateDirectory(args[2]); Png(file, strip, W * columns, H * rows); Console.WriteLine($"{file}  took {clock.Elapsed.TotalSeconds:F1} s, at most {most} pieces\n  {string.Join("\n  ", said)}");
         }
 
-        /// <summary>One block of each matter as a blast leaves it, and below it burnt.</summary>
+        /// <summary>Top: a block of each matter, struck. Middle: beams of metal, wood and stone, blown. Bottom: metal, alloy and wood burnt, stone, glass and rubber blown.</summary>
         private void Row()
         {
             Matter[] m = [Matter.Metal, Matter.Alloy, Matter.Wood, Matter.Stone, Matter.Glass, Matter.Rubber]; pieces.Carriers[0] = new Carrier { Here = true, Pose = Pose.Level(default) };

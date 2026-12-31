@@ -259,7 +259,7 @@ namespace FtdWaterRealism.Gpu
         }
 
         /// <summary>
-        /// Call it when the game has laid its sky, haze and clouds over the picture. Adds the spray that is seen against the sky,
+        /// Call it when the game has laid its sky, haze and clouds over the picture. Adds the spray and falling water that are seen against the sky,
         /// which they would have covered. Now and then it also notes the sky that the picture shows.
         /// </summary>
         /// <remarks>

@@ -11,8 +11,8 @@ namespace FtdExplosionRealism.Game
 {
     /// <summary>
     /// Shows the fires that burn on craft. The game keeps one particle system for each craft on fire and makes a particle for every burning
-    /// block, each about every 3 s, on the host and on clients alike. Those particles are read here, a few times a second, and only their
-    /// drawing is switched off. The fire itself, which a worker thread of the game works out, is never touched.
+    /// block, each about every 3 s, on the host and on clients alike. Those particles are read here, a few times a second. Their drawing is
+    /// switched off, and they are told to go on while unseen. The fire itself, which a worker thread of the game works out, is never touched.
     /// </summary>
     internal sealed class FireWatch
     {

@@ -9,7 +9,7 @@ An explosion mod for **From the Depths**. Large blasts blow out: fire, smoke and
 - **Sea and land answer.** Blasts at the surface throw up a column of water, blasts below it a white dome and a plume, and both leave rings and foam. Blasts on land throw up earth or sand.
 - **Burning ships really burn.** Blocks that burn side by side make one fire, with tongues that lean in the wind, embers, light on the hull and heavy black smoke.
 - **Smoke trails have body.** Missiles, jets, engines, smoke generators and steam vents leave plumes that swell, drift with the wind and shade themselves.
-- **Smoke lives.** It is simulated on the graphics card, rolls, rises, drifts with the wind and is lit by the sun, the sky and the next explosion.
+- **The smoke of a blast lives.** It is simulated on the graphics card, rolls, rises, drifts with the wind and is lit by the sun, the sky and the next explosion.
 - **Fire lights the ships**, from the flash until it has burnt out. It uses real lights of the game.
 - **The nuclear blast** is replaced too.
 
@@ -41,7 +41,7 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 | --- | --- |
 | `Enabled` | Mod on or off |
 | `Quality` | `Low`, `Medium`, `High` or `Ultra` |
-| `Amount` | Amount of debris and sparks, 0.25 to 2 |
+| `Amount` | Amount of blast smoke, debris and sparks, 0.25 to 2 |
 | `Lights` | Fire lights hulls and land |
 | `Pieces` | Destroyed blocks shatter or crumble. Off: the game's own single loose block |
 | `Smoke` | Missiles, jets, engines, smoke generators and steam vents give off solid smoke. Off: the game's own |
@@ -53,7 +53,8 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 - **Early version.** It was tested in hidden copies of the game on one PC, alone and together with `ftd-water-realism`. Not yet tried: multiplayer and other graphics cards. "Measured and not" in DESIGN.md has the times.
 - Needs Direct3D 11 and was built for game version 4.4.5.1. Without them, after an error, or while switched off, the game's own explosions are back.
 - On the map and in orthographic views the game shows its own explosions.
-- Far away the game shows its own explosions, and somewhat nearer than that the mod no longer looks into hulls. Both distances depend on quality.
+- Far away the game shows its own explosions: beyond 1.5 km at Low, 4 km at High. From about a sixth of that distance on the mod no longer looks into hulls.
+- Fuel engines and steam vents that far away show no smoke at all while `Smoke` is on, and neither do those past the first 64 that smoke at once.
 - Blasts under 4 m never look for a way out.
 - The way out is looked for up to 12 m around the blast. In a very large hall the far end is not searched, so a hole there stays dark. The same goes for an old opening behind more than about 800 m³ of rooms.
 - The true size of a magazine is known only where the damage is worked out. A player who joined another's game sees the size the game sends, which is smaller.

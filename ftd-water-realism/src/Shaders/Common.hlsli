@@ -6,7 +6,7 @@ cbuffer Frame : register(b0)
     float4 Sun;        // xyz towards the sun, w = 1 when output must be gamma encoded
     float4 SunLight;   // rgb, how far under the waves the eye is or 0
     float4 Ambient;    // rgb, light from the sky
-    float4 Fog;        // rgb, w = density per metre
+    float4 Fog;        // rgb, w = density per metre, negative for squared fog
     float4 Wave;       // amplitude, frequency, chop, time
     float4 WaveB;      // smooth, speed, octaves, opposing
     float4 WaveDir;    // cos, sin, shift x, shift z
@@ -14,7 +14,7 @@ cbuffer Frame : register(b0)
     float4 Body;       // rgb scattered by the water, w = clarity in metres
     float4 Screen;     // width, height, 1/width, 1/height
     float4 Grid;       // first cell x, z, cell size, cells per side
-    float4 GridOld;    // first cell x, z before scrolling, step seconds, wave depth of the ship-made waves
+    float4 GridOld;    // first cell x, z before scrolling, step seconds (while drawing: seconds since the last step), wave depth of the ship-made waves
     float4 Hull;       // centre and radius of what may be reflected
     float4 DryPos, DrySize; // box in which the game removes water, half sizes. w: 1 when the rooms of the ship in it are known
     float4x4 DryTurn;
@@ -30,7 +30,7 @@ cbuffer Craft : register(b1)
     float4 Map;        // origin x, z of cell 0, cell size, simulation cells per map cell
     float4 Cells;      // map width, length, simulation width, length
     float4 Push;       // apparent sideways acceleration x, z, effective gravity, step seconds
-    float4 Region;     // first sea cell x, z covering the craft, displacement strength, craft index
+    float4 Region;     // first sea cell x, z covering the craft. z, w: heights of depth 0 and 1 for BedFromAbove. While drawing, z is the underside of the lowest layer of blocks
     float4 Extent;     // local y minimum and maximum, seconds between old and new axes, spray amount
 };
 

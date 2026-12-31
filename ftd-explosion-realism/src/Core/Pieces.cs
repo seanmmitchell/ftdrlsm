@@ -4,7 +4,7 @@ namespace FtdExplosionRealism.Core
 {
     /// <summary>
     /// The pieces of killed blocks: rigid bodies with their own small physics. They feel gravity, air, wind, sea, blasts, craft and land,
-    /// and nothing feels them. One thread, no memory made after the constructor, and no work while Count is 0. See PIECES.md.
+    /// and nothing feels them. Called from one thread, which shares the moving with Crew if there is one. No memory made after the constructor, and no work while Count is 0. See PIECES.md.
     ///
     /// Time. They move in fixed steps, so at any frame they are behind by up to one step. Pose gives the place to draw: what still flies is
     /// shown one step late against the craft it came from, so it never shows inside the thing it is about to hit, and never jitters.
@@ -26,7 +26,7 @@ namespace FtdExplosionRealism.Core
 
         /// <summary>Set by the owner before each Step. A slot must keep its craft for as long as Uses says so.</summary>
         public readonly Carrier[] Carriers = new Carrier[PieceLimits.MostCarriers];
-        /// <summary>Look at Used. Only for the writer, the Stage and tests.</summary>
+        /// <summary>Look at Used. Only for the writer, PieceDirector and tests.</summary>
         public Chunk[] List { get; }
         public int Count { get; private set; }
         /// <summary>Awake: that still move by themselves. Reads: cells of craft read in the last step. Refused: blocks turned away since the start.</summary>
@@ -120,7 +120,7 @@ namespace FtdExplosionRealism.Core
         private float Weight(in PieceCut cut, int i) { var h = cut.Half[i]; return h.X * h.Y * h.Z * Shapes.All[cut.Shapes[i]].Volume; }
         private float Rank(in PieceCut cut, int i, float fill) => fill > 0.9f ? Weight(cut, i) : -V3.Dot(cut.Turn.Turn(cut.At[i]), new V3(0f, 1f, 1f));
 
-        /// <summary>Speed a blast gives to a plate of steel 5 cm thick here, and how close it is, 1 to 0.</summary>
+        /// <summary>Speed a blast gives to a plate of steel about 2 cm thick here, and how close it is, 1 to 0.</summary>
         private static float Push(in Gust g, V3 at, out float close)
         {
             float d = (at - g.At).Length; close = Math.Clamp(1f - d / g.Size, 0f, 1f); if (d > g.Size + 2f) return 0f;
@@ -370,7 +370,7 @@ namespace FtdExplosionRealism.Core
         }
 
         /// <summary>
-        /// Against the blocks of one craft, in its axes. The four feet that lead the way are tested, and for a fast one the middle of its way:
+        /// Against the blocks of one craft, in its axes. The four feet that lead the way are tested, and for a fast one up to three points along its way:
         /// 90 m/s is 1.5 m in one step.
         /// </summary>
         private bool Touch(Hand w, ref Chunk c, ref More m, int of, float late)
@@ -464,7 +464,7 @@ namespace FtdExplosionRealism.Core
             if (c.Still >= Asleep) { at = c.At; turn = c.Turn; return; } float back = MathF.Min(Dt - owed, c.Age); at = c.At - (c.Speed - more[i].Drift) * back + more[i].Drift * (owed * (c.Age > 0f ? 1f : 0f)); turn = c.Turn.After(c.Spin, -back);
         }
 
-        /// <summary>Trails, embers and ash, ten times a second at most.</summary>
+        /// <summary>Trails, embers and ash, about twelve times a second at most.</summary>
         private void Smoke(Hand w, ref Chunk c, ref More m, float seconds)
         {
             m.Since += seconds; if (m.Since < 0.08f || c.Rides && c.Hold <= 0f || c.Still >= Asleep || c.Wet) return; bool burnt = c.Fate == Fate.Burned; float size = c.Radius * c.Scale; PieceDeed deed; float worth = 1f;

@@ -2,7 +2,7 @@ using System;
 
 namespace FtdWaterRealism.Core
 {
-    /// <summary>Snapshot of the game's wave state, taken on the main thread and read by workers.</summary>
+    /// <summary>Snapshot of the game's wave state.</summary>
     public struct WaveState
     {
         public float Amplitude, Frequency, Chop, Time, Smooth, Speed;
@@ -11,9 +11,9 @@ namespace FtdWaterRealism.Core
         /// <summary>cos/sin of the wave direction.</summary>
         public float Cos, Sin;
         public float ShiftX, ShiftZ;
-        /// <summary>World height of the undisturbed sea at the craft.</summary>
+        /// <summary>World height of the undisturbed sea at the place that is asked for.</summary>
         public float SeaLevel;
-        /// <summary>Visual fall-off with camera distance (the water shader flattens far waves).</summary>
+        /// <summary>Factor on the wave height, for the fall-off with camera distance. 1 is the full wave, and all that is asked for now.</summary>
         public float Scale;
     }
 

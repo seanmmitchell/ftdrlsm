@@ -3,9 +3,9 @@ using FtdExplosionRealism.Core;
 
 namespace FtdExplosionRealism.Gpu
 {
-    // Every struct here has a twin in Shaders/Common.hlsli. Change both or neither. tests/Layout checks them.
+    // Every struct here has a twin in Shaders/Common.hlsli. Change both or neither. tests/LayoutTests.cs checks them.
 
-    /// <summary>cbuffer Frame, b0. The game side fills Eye to Sea, Stage fills Step to Count, BlastGpu fills Screen.</summary>
+    /// <summary>cbuffer Frame, b0. The game side fills ViewProj to Sea, Stage fills Step to Count, BlastGpu fills Screen.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct FrameData
     {
@@ -44,7 +44,7 @@ namespace FtdExplosionRealism.Gpu
     }
 
     /// <summary>
-    /// cbuffer Clouds, b1. One body of smoke, fire, dust and steam. Its parcels are stored relative to Origin, so a jump of
+    /// cbuffer CloudList, b1. One body of smoke, fire, dust and steam. Its parcels are stored relative to Origin, so a jump of
     /// the game's coordinates only changes Origin.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -64,7 +64,7 @@ namespace FtdExplosionRealism.Gpu
         public F4 Build;
     }
 
-    /// <summary>cbuffer Lamps, b2. A flash or fire that lights things. The game side makes a Unity light of each for hull and land; shaders use them for sea and smoke.</summary>
+    /// <summary>cbuffer LampList, b2. A flash or fire that lights things. The game side makes a Unity light of each for hull and land; shaders use them for sea and smoke.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Lamp
     {
@@ -74,7 +74,7 @@ namespace FtdExplosionRealism.Gpu
         public F4 Light;
     }
 
-    /// <summary>cbuffer Fronts, b3. A pressure wave running outwards.</summary>
+    /// <summary>cbuffer FrontList, b3. A pressure wave running outwards.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Front
     {
@@ -86,7 +86,7 @@ namespace FtdExplosionRealism.Gpu
         public F4 Side;
     }
 
-    /// <summary>cbuffer Marks, b4. What a blast leaves on the sea.</summary>
+    /// <summary>cbuffer MarkList, b4. What a blast leaves on the sea.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Mark
     {
@@ -94,7 +94,7 @@ namespace FtdExplosionRealism.Gpu
         public F4 At;
         /// <summary>Radius of the outermost ring, its height in metres, radius of the foam, amount of foam 0 to 1.</summary>
         public F4 Ring;
-        /// <summary>Radius and strength of the pale patch under the pressure wave, seed plus the packed shift of the game's origin, size of the blast.</summary>
+        /// <summary>Radius and strength of the pale patch under the pressure wave, the packed shift of the game's origin, size of the blast.</summary>
         public F4 Shock;
     }
 
@@ -107,7 +107,7 @@ namespace FtdExplosionRealism.Gpu
     /// </summary>
     public enum Shape : uint { Ball = 0, Ring = 1, Trail = 2, Kick = 3 }
 
-    /// <summary>cbuffer Emitters, b5. Parcels or sparks to be born in this picture.</summary>
+    /// <summary>cbuffer EmitterList, b5. Parcels or sparks to be born in this picture.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Emitter
     {
@@ -128,7 +128,7 @@ namespace FtdExplosionRealism.Gpu
         public uint Cloud, Stamp, Seed; public Shape Shape;
     }
 
-    /// <summary>cbuffer Hearths, b7. Part of a fire that lasts, up to 12 m across. The first is the furthest from the eye.</summary>
+    /// <summary>cbuffer HearthList, b7. Part of a fire that lasts, up to 12 m across. The first is the furthest from the eye.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Hearth
     {
@@ -144,7 +144,7 @@ namespace FtdExplosionRealism.Gpu
         public F4 Look;
     }
 
-    /// <summary>cbuffer Flames, b8. One flame of a hearth.</summary>
+    /// <summary>cbuffer FlameList, b8. One flame of a hearth.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct Flame
     {
