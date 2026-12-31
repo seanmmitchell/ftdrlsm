@@ -4,10 +4,11 @@ using FtdExplosionRealism.Core;
 namespace FtdExplosionRealism.Gpu
 {
     /// <summary>
-    /// Turns blasts into what the GPU needs: clouds, births of parcels and sparks, lamps, pressure waves, marks on the sea.
+    /// Turns blasts, fires, smoke and the deeds of pieces into what the GPU needs: clouds, births of parcels and sparks, lamps,
+    /// pressure waves, marks on the sea, flames, plumes.
     /// It keeps all ceilings and allocates nothing after its constructor. Main thread only, no Unity types.
     ///
-    /// Per frame:   Begin, Open, Follow, Grow, Trail as things happen; Step once; Fill when the camera takes its picture.
+    /// Per frame:   Sea first; Begin, Open, Follow, Grow, Trail, Show, Burns, Carry, Puff as things happen; Step once; Fill when the camera takes its picture.
     /// Step without Fill is allowed. Births then wait for the next Fill, so nothing is lost while no picture is taken.
     ///
     /// Places of parcels and sparks are relative to the Origin of their cloud, and that is NOT the place of the blast: several
@@ -41,7 +42,7 @@ namespace FtdExplosionRealism.Gpu
         /// <summary>False when nothing at all is left to simulate or draw. Then no picture needs to be submitted.</summary>
         public bool Alive { get; private set; }
         public int Blasts { get; private set; } public int CloudsInUse { get; private set; }
-        /// <summary>Blasts and births refused because a ceiling was reached.</summary>
+        /// <summary>Blasts, births, fires and plumes refused because a ceiling was reached.</summary>
         public int Dropped { get; private set; }
 
         public Stage(Limits limits)
@@ -72,7 +73,7 @@ namespace FtdExplosionRealism.Gpu
 
         /// <summary>
         /// The openings are known, in the axes of craft. Call it again when more tears open; the newest list counts.
-        /// No openings for a blast Inside: it stays shut in, and only shakes and glows.
+        /// No openings for a blast Inside: it stays shut in, and only its flash shows.
         /// </summary>
         public void Open(int id, Vent[] list, int count, in Pose craft)
         {
@@ -143,7 +144,7 @@ namespace FtdExplosionRealism.Gpu
         }
 
         /// <summary>
-        /// Write clouds, births, lamps, waves and marks, and Step, March and Count of the frame data. The game side fills the rest
+        /// Write clouds, births, lamps, pressure waves, marks, fires, plumes and the waves of the sea, and Step, March and Count of the frame data. The game side fills the rest
         /// of the frame data before or after, so nothing of it may be read here. Step.x is longer than 0.1 s if pictures were left out: shaders then take several steps.
         /// </summary>
         public void Fill(Picture p)

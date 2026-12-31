@@ -69,7 +69,6 @@ namespace FtdWaterRealism.Gpu
             return new GpuDevice(d);
         }
 
-        /// <summary>A device of our own, for the offline tests.</summary>
         /// <summary>A device of our own, for tests and the lab. On the processor it is slow but leaves the graphics card alone.</summary>
         public static GpuDevice Create(bool debug, bool onProcessor = false)
         {
@@ -301,7 +300,7 @@ namespace FtdWaterRealism.Gpu
             ComObject.Release(ref t.Colour); ComObject.Release(ref t.Depth); ComObject.Release(ref t.Rtv); ComObject.Release(ref t.Dsv);
         }
 
-        /// <summary>Our own picture as a target, for the lab.</summary>
+        /// <summary>Our own picture as a target, for the tests and the lab.</summary>
         public static Target TargetOf(Resource colour, Resource depth) => new Target { Rtv = colour.Rtv, Dsv = depth.Dsv, Colour = colour.P, Depth = depth.P, ColourDesc = colour.Desc, DepthDesc = depth.Desc, View = new Viewport { Width = colour.Width, Height = colour.Height, Far = 1f } };
 
         private static void* ResourceOf(void* view) { void* r = null; ((delegate* unmanaged[Stdcall]<void*, void**, void>)Vt(view)[7])(view, &r); return r; }

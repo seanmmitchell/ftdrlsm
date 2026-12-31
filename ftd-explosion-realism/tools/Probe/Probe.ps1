@@ -14,11 +14,11 @@ param(
     [Parameter(Mandatory)] [string] $Out,
     [string] $Blueprint = 'Neter\DWG\Plunderer.blueprint',
     [switch] $Sunny, # blasts under a clear sky, where white water is brightest
-    [switch] $Quick, # one blast in the air, one on the water, one inside the ship
+    [switch] $Quick, # one blast in the air, one on the water, one inside the ship, and one in the sea beside a deck that lies awash
     [switch] $Timing, # instead of pictures: pairs of render times under steady fire, mod on and off
     [switch] $Checks, # instead of pictures of blasts: on and off, every quality, origin shift, pause, camera in smoke, many blasts
     [switch] $Pieces, # instead of pictures of blasts: blocks that are blown out, shot and burned, with and without our pieces. Needs about -Seconds 420
-    [switch] $CookOff, # instead of pictures of blasts: only the ammunition nearest to the skin
+    [switch] $CookOff, # instead of pictures of blasts: only the ammunition with the largest explosion, and of that the block nearest to the skin
     [switch] $Fire, # instead of pictures of blasts: a ship that burns, with the game's flames and with ours, on and off, a hit through the hull beside it, and the time it costs
     [switch] $Smoke, # instead of pictures of blasts: missiles, jets and engines. Needs a craft that has them, such as Neter\GT\Lamprey.blueprint
     [switch] $Options, # instead of pictures of blasts: works our tab in the game's options. The interface is only drawn in a window, so this one has a window, on a desktop of its own that is never shown

@@ -13,8 +13,8 @@ namespace FtdWaterRealism.Core
     }
 
     /// <summary>
-    /// Height map of a craft seen from above, in craft space. Immutable once built, so workers can
-    /// share it. The grid always has a one-cell empty border, which the solver relies on.
+    /// Height map of a craft seen from above, in craft space. Not changed once it is built.
+    /// The grid always has a one-cell empty border, which the solver relies on.
     /// </summary>
     public sealed class DeckMap
     {

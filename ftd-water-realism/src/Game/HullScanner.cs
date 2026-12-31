@@ -70,7 +70,7 @@ namespace FtdWaterRealism.Game
         /// <summary>Underside of the lowest layer.</summary>
         public float Floor => minY - 0.5f;
 
-        /// <summary>The finished map, or null when nothing visible from above has changed.</summary>
+        /// <summary>The finished map, or null when no top or underside has changed.</summary>
         public DeckMap? Result(DeckMap? current)
         {
             float ox = minX - step + (step - 1) * 0.5f, oz = minZ - step + (step - 1) * 0.5f;

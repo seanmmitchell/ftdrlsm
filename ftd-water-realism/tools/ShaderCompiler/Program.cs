@@ -1,5 +1,5 @@
-// Compiles src/Shaders with the shader compiler that ships with Windows.
-// An entry point is marked by a comment above it:  //! cs_5_0 SeaStep
+// Compiles all shaders of a folder with the shader compiler that ships with Windows. ShaderCompiler <shader folder> <output folder>
+// An entry point is marked by a comment above it:  //! cs_5_0 SeaHull
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
@@ -8,7 +8,12 @@ Directory.CreateDirectory(output);
 var jobs = (from file in Directory.GetFiles(source, "*.hlsl")
             from Match m in Regex.Matches(File.ReadAllText(file), @"^//! (\w+) (\w+)", RegexOptions.Multiline)
             select (file, target: m.Groups[1].Value, entry: m.Groups[2].Value)).ToArray();
-DateTime newest = Directory.GetFiles(source).Append(Environment.ProcessPath!).Append(typeof(Fxc).Assembly.Location).Max(File.GetLastWriteTimeUtc);
+// All that goes into them: the folder, and whatever its files include from elsewhere.
+var sources = new SortedSet<string>(Directory.GetFiles(source), StringComparer.Ordinal); var open = new Queue<string>(sources);
+while (open.TryDequeue(out var from))
+    foreach (Match m in Regex.Matches(File.ReadAllText(from), @"^\s*#\s*include\s+""([^""]+)""", RegexOptions.Multiline))
+        if (Path.GetFullPath(m.Groups[1].Value, Path.GetDirectoryName(from)!) is var other && File.Exists(other) && sources.Add(other)) open.Enqueue(other);
+DateTime newest = sources.Append(Environment.ProcessPath!).Append(typeof(Fxc).Assembly.Location).Max(File.GetLastWriteTimeUtc);
 foreach (var old in Directory.GetFiles(output, "*.cso")) if (!jobs.Any(j => j.entry == Path.GetFileNameWithoutExtension(old))) File.Delete(old);
 int failed = 0, built = 0;
 Parallel.ForEach(jobs, job =>

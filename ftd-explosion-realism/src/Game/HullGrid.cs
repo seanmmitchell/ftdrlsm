@@ -6,8 +6,8 @@ using FtdExplosionRealism.Core;
 namespace FtdExplosionRealism.Game
 {
     /// <summary>
-    /// The block grid of one craft or turret, for VentFinder. Main thread only: the game writes the grid there without a lock.
-    /// One object is reused for every hull.
+    /// The block grid of one craft or turret, for vents, pieces and fires. The game writes the grid on the main thread without a lock. So it is
+    /// read there, or by the threads of a Crew while the main thread waits for them. Objects are reused from hull to hull.
     /// </summary>
     internal sealed class HullGrid : IHull
     {

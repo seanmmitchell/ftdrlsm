@@ -1,15 +1,16 @@
 // Runs the real GPU code on the processor, without the game, and saves a strip of pictures over time.
 // Lab <shader folder> <lab shader folder> <output folder> [options]
-//   scene=big        air big breach sea deep volley fight barrage deck magazine sealed land night inside burning blaze burningnight ember. Lab.sh also takes a list, or all
-//   until=seconds    from then on nothing burns any more (scenes burning, blaze, ember)
+//   scene=big        air big breach sea deep volley fight barrage deck magazine sealed land night inside, fires burning blaze burningnight ember, smoke salvo generator funnel jet,
+//                    and pieces, which has options of its own (PieceLab.cs). Lab.sh also takes a list, or all: every blast but fight and barrage, no fires, smoke or pieces
+//   until=seconds    from then on nothing burns any more (scenes burning, blaze, burningnight, ember)
 //   times=0.03,0.1,0.3,1,3,6   size=640x400 (of one picture)   quality=High   seed=1   one=1 (also saves each picture by itself)   name=file name
 //   blast=metres     cause=Shell|Flak|Magazine|Fuel|Nuke        wind=x,z   damp=0.7   sail=m/s (the ship moves ahead)
-//   sun=noon|low|night, or height,bearing in degrees
+//   sun=noon|low|night|dull|clear, or height,bearing in degrees   sea=0 (level of the sea)
 //   intensity=1 (the setting of that name)
 //   close=1 (three times nearer)   away=1.0 (times the distance)   eye=x,y,z   look=x,y,z   fov=50
 //   flip=1 (drawn upside down, as the game does into some targets, and turned back when saved: must look the same)
-//   amp=1 (height of the waves, which decides how high a deck can still pass for the sea)   solid=0 (as if hulls were not told apart from the sea)
-//   storm=3 (the waves of the game, this strong; the blasts of sea and deep move to a crest)   blind=1 (the mod does not know of these waves)
+//   solid=0 (as if hulls were not told apart from the sea)   amp=1 (height of the waves that the mod is told of. With solid=0 it decides how high a deck can still pass for the sea)
+//   storm=3 (the waves of the game, this strong; blasts and camera move to a crest but a ship does not, so it suits sea and deep)   blind=1 (the mod does not know of these waves)
 //   fps=60 (steps all the way; without it 60 for the first second, then 30)   full=1 (every step at full size, slower)   debug=1   gpu=1 (never while someone plays)
 using System.Diagnostics;
 using System.Globalization;
@@ -81,7 +82,7 @@ unsafe
         s.Broken = true; ship.Hit(s.Blast.At - ship.Speed * (time - s.Time), s.Hit, s.Blast.Seed, s.Finder == null ? null : s.Finder.Broke); if (s.Finder != null) { s.Finder.Again(); Vents(s, "after"); }
     }
 
-    // The real search. Until it exists, or if it finds nothing in a hull that is open, the hole made by hand is used and the lab says so.
+    // The real search. If it finds nothing after the blocks have died, a hole made by hand is used and the lab says so.
     void Vents(Shot s, string when)
     {
         var f = s.Finder!; f.Work(long.MaxValue); if (f.Count > 0) { stage.Open(s.Id, f.Vents, f.Count, scene.Ship!.Pose); said.Add($"vents {when} blocks died: " + string.Join(", ", f.Vents.Take(f.Count).Select(v => $"{v.Area:0.0} m2 at {v.At.X:0.0} {v.At.Y:0.0} {v.At.Z:0.0}"))); }

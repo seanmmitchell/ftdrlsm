@@ -15,7 +15,7 @@ namespace FtdExplosionRealism.Core
         private const int MostSide = 25, MostCells = MostSide * MostSide * MostSide, MostFlood = 800, MostHoles = 3000, MostFaces = 4096, MostFresh = 2048;
         /// <summary>A cell is outside when this many of its six axes are clear, see Open. With two, a cell between two holes would count.</summary>
         private const int Outside = 3;
-        /// <summary>Cells a ray looks beyond the cube, and in all for the one cell where the blast is. Longer ones do not count as clear, or a long hold would look like open air.</summary>
+        /// <summary>Cells a ray looks beyond the cube. Far: for the cell where the blast is, for lost rays that would decide a cell (see Open), and for Seams. Longer ones do not count as clear, or a long hold would look like open air.</summary>
         private const int Beyond = 16, Far = 200;
         private static readonly int[] DX = { 1, -1, 0, 0, 0, 0 }, DY = { 0, 0, 1, -1, 0, 0 }, DZ = { 0, 0, 0, 0, 1, -1 };
 

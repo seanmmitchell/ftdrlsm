@@ -28,7 +28,7 @@ float4 SeaPixel(float4 clip : SV_Position) : SV_Target
         float3 a = Beside(clip.xy, float2(reach.x, 0), p, one, wide2) - Beside(clip.xy, float2(-reach.x, 0), p, -one, wide2), b = Beside(clip.xy, float2(0, reach.y), p, two, wide2) - Beside(clip.xy, float2(0, -reach.y), p, -two, wide2);
         n = cross(a, b); n = dot(n, n) > 1e-10 ? normalize(n) : float3(0, 1, 0); if (n.y < 0) n = -n; is = saturate((n.y - 0.15) * 6); if (is <= 0) discard; // water that falls off a deck
     }
-    // The game moves its origin now and then. The noise repeats every 100 m, and what the world has moved by since is the seed of all marks.
+    // The game moves its origin now and then. The noise repeats every 100 m, and what the world has moved by since is packed into every mark.
     float2 g = p.xz; if (Count.z > 0) g -= float2(floor(Marks[0].Shock.z / 4096), fmod(Marks[0].Shock.z, 4096)) * (100 / 4096.0);
     // Small waves the depth does not know. They fade where they would be finer than a pixel.
     float fine = saturate(1.5 - dist / 250); float2 r = float2(Noise.SampleLevel(Wrap, float3(g.xy * 0.11, Eye.w * 0.05), 0), Noise.SampleLevel(Wrap, float3(g.yx * 0.13, 0.5 - Eye.w * 0.05), 0)) - 0.62; n = normalize(n + float3(r.x, 0, r.y) * (0.25 + 0.35 * fine));

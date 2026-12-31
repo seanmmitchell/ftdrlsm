@@ -23,7 +23,7 @@ namespace FtdExplosionRealism.Game
     internal sealed class Director : MonoBehaviour
     {
         internal const int MostRequests = 256;
-        private const double HullMs = 0.15, LeastMs = 0.04, UrgentMs = 0.6; // for everything that reads blocks, what the search for vents gets at least, and for a few frames after a blast in a closed room
+        private const double HullMs = 0.15, LeastMs = 0.04, UrgentMs = 0.6; // for all blasts together, what the search for vents gets at least, and for a few frames after a blast in a closed room
 
         private readonly Request[] requests = new Request[MostRequests]; private int requestCount;
         private readonly Stopwatch clock = new Stopwatch(); private readonly List<(GpuHost host, int since)> leaving = new List<(GpuHost, int)>();

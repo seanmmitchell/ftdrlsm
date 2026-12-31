@@ -198,7 +198,7 @@ namespace FtdExplosionRealism.Game
             t.Done = true;
         }
 
-        /// <summary>At once for a blast that is shut in, and again when its dead blocks are complete.</summary>
+        /// <summary>At once for a blast that is shut in, and again as soon as more blocks die. For any other when its dead blocks are complete.</summary>
         private bool Wants(Track t) => !t.Done && t.Solves < MostSolves && (t.Contact == Contact.Inside && t.Solves == 0 || t.Seen > t.Told && (Shut(t) || step - t.SeenStep >= Settle || t.Age > WaitForDeaths));
         private static bool Shut(Track t) => t.Contact == Contact.Inside && !t.Open; // its fire waits for the first hole, and what flies out is already on its way
         /// <summary>A blast was shut in a moment ago. Then the search is worth more time than usual.</summary>

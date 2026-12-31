@@ -2,7 +2,7 @@
 # Build and run the lab. Usage: Lab.sh <output folder> [options], see Program.cs
 cd "$(dirname "$0")/../.." || exit 1
 D=$(head -1 .dotnet-path | tr -d '\r'); out=$1; shift
-[ -f tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll ] || "$D" build tools/ShaderCompiler/ShaderCompiler.csproj -c Release -v q -nologo
+[ tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll -nt tools/ShaderCompiler/Program.cs ] || "$D" build tools/ShaderCompiler/ShaderCompiler.csproj -c Release -v q -nologo
 C=tools/ShaderCompiler/bin/Release/net10.0/ShaderCompiler.dll
 "$D" $C src/Shaders build/shaders | grep -vE 'X3556|X4000|X3571|X3579'
 "$D" $C tools/Lab/Shaders build/lab | grep -vE 'X3556|X4000|X3571|up to date, 0 failed' || true

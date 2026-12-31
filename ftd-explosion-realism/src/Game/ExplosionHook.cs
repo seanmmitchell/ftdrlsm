@@ -29,7 +29,7 @@ namespace FtdExplosionRealism.Game
         public static bool Possible => Slot != null && Limit != null && Cache != null;
 
         /// <param name="show">take note of an explosion. False: the game shall show this one itself</param>
-        /// <param name="nothing">inactive GameObject with a stopped ParticleSystem and no renderer</param>
+        /// <param name="nothing">inactive GameObject with a stopped ParticleSystem that draws nothing</param>
         public ExplosionHook(Func<float, Vector3, bool> show, GameObject nothing)
         {
             this.show = show;

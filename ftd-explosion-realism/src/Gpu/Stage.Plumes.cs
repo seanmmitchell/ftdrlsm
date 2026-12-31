@@ -20,7 +20,7 @@ namespace FtdExplosionRealism.Gpu
         public static Smoke Rocket(float wide, float life) => new Smoke { Wide = wide, Thick = 1.5f / wide, Life = life, Grow = 0.45f + 0.9f * wide, Rise = 0.35f, Brake = 2.2f, Heat = 1.1f, Cool = 18f, Floor = -1e6f, Colour = Chalk };
         /// <summary>The tips of a fire that stands so many metres high.</summary>
         public static Smoke Fire(float tall, float wide) => new Smoke { Wide = wide, Thick = 1.0f / MathF.Sqrt(wide), Life = 6f + 0.55f * tall, Grow = 0.45f + 0.09f * tall, Rise = 2.6f + 0.45f * tall, Brake = 1.1f, Heat = 0.85f, Cool = 3.5f, Floor = -1e6f, Colour = Soot };
-        /// <summary>An engine or a chimney. soot: 0 white steam, 1 black.</summary>
+        /// <summary>An engine, a chimney or a steam vent. thick: how much light the smoke swallows over one radius at the opening. colour: see Colour.</summary>
         public static Smoke Funnel(float wide, float thick, float life, V3 colour) => new Smoke { Wide = wide, Thick = thick / wide, Life = life, Grow = 0.30f + 0.35f * wide, Rise = 1.3f, Brake = 1.6f, Heat = 0f, Floor = -1e6f, Colour = colour };
     }
 

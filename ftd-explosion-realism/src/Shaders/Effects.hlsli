@@ -1,7 +1,7 @@
-// What sparks, wisps, waves, sea and glare have in common.
+// What sparks, wisps, waves, sea, glare, fires and plumes have in common.
 #include "Common.hlsli"
 Texture3D<float> Noise : register(t2);      // rounded lumps, repeats
-Texture2D<float4> Scene : register(t4);     // the picture and its depth from before our drawing
+Texture2D<float4> Scene : register(t4);     // the picture as it was before this pass, and its depth from before our drawing
 Texture2D<float> SceneDepth : register(t5);
 SamplerState Smooth : register(s0), Wrap : register(s1);
 

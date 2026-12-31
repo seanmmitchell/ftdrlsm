@@ -11,7 +11,7 @@ sealed record Shot(float Time, Blast Blast, float Hit = 0f, float Grow = 0f)
 /// <summary>What goes off where, and from where it is seen.</summary>
 sealed class Scene
 {
-    public const string All = "air,big,breach,sea,deep,volley,fight,barrage,deck,magazine,sealed,land,night,inside,burning,blaze,burningnight,ember,salvo,funnel,jet";
+    public const string All = "air,big,breach,sea,deep,volley,fight,barrage,deck,magazine,sealed,land,night,inside,burning,blaze,burningnight,ember,salvo,generator,funnel,jet,pieces";
     public readonly List<Shot> Shots = []; public readonly List<F4> Burning = []; public readonly List<Func<float, (bool on, V3 at, V3 gas, Smoke smoke)>> Smokes = []; public Ship? Ship; public Vector3 Eye, Look; public string Light = "noon"; public bool Sea = true;
     public readonly float Size;
 
@@ -51,13 +51,13 @@ sealed class Scene
                     Shots.Add(i % 3 == 0 ? new(when, At(MathF.Cos(a) * r + 4f, 0.5f, MathF.Sin(a) * r * 1.5f, of, (uint)i)) : i % 3 == 1 ? new(when, At(7, 2 + i % 4, z * 0.6f, of, (uint)i, Contact.Skin, starboard), 1.8f) : new(when, At(i % 5 - 2, Ship.Deck + 1.2f, z, of, (uint)i, Contact.Skin, V3.Up), 1.6f));
                 }
                 Shots.Add(new(4.9f, At(0, 1.5f, 11, 5f, 99, Contact.Inside) with { Cause = Cause.Magazine }, 6.2f, s * 1.6f)); break;
-            case "burning": case "blaze": case "burningnight": case "ember": // fires that last: a few blocks at the bow, a patch amidships, much of the deck aft, and some of the side
+            case "burning": case "blaze": case "burningnight": case "ember": // fires that last: a block at the bow, a patch on the foredeck, much of the deck aft, and some of the side. ember: only the bow. blaze: only the deck
                 Ship = new Ship(); Eye = new(34, 13, 30); Look = new(0, 9, 0); if (name == "burningnight") Light = "night";
                 void Fire(float x, float y, float z, float w) => Burning.Add(new F4(x, y == Ship.Deck ? y + 0.6f : y, z, w)); var dice = new Random((int)seed);
                 if (name != "blaze") { Fire(0, Ship.Deck, 19, 0.8f); if (name == "ember") { Eye = new(7, 11, 27); Look = new(0, 8, 19); break; } for (int i = 0; i < 9; i++) Fire(-1 + i % 3, Ship.Deck, 9 + i / 3, 0.7f); for (int i = 0; i < 5; i++) Fire(6.4f, 2 + i % 2, 2 + i, 0.7f); }
                 for (int x = -5; x <= 5; x++) for (int z = name == "blaze" ? -20 : -21; z <= (name == "blaze" ? 14 : -13); z++) if (dice.NextDouble() < 0.6) Fire(x, Ship.Deck, z, 0.8f);
                 break;
-            case "salvo": // six missiles out of the deck, which turn over and fly off, and a cold launch from the side
+            case "salvo": // six missiles out of the deck, one after another, which turn over and fly off
                 Ship = new Ship(); Eye = new(58, 14, 46); Look = new(6, 17, 0);
                 for (int i = 0; i < 6; i++)
                 {

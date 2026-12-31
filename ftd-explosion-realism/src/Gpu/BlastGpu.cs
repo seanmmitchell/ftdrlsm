@@ -14,7 +14,7 @@ namespace FtdExplosionRealism.Gpu
         private readonly Dictionary<string, ComObject> compute = new Dictionary<string, ComObject>();
         private readonly ComObject fullVs, overPs, boxVs, marchPs, smooth, wrap, solid, whole, over, test, always, anySide, calmPs;
         private readonly Resource frameCb, cloudCb, lampCb, frontCb, markCb, emitterCb, passCb, tideCb, latticeCb, reach, scratch, noise; private SwellShape? shape;
-        private Resource? scene, sceneDepth, raw, rawFar, half, halfFar; private TextureDesc sceneIs, depthIs; // raw: clouds as marched, half: the same without grain, then with wisps
+        private Resource? scene, sceneDepth, raw, rawFar, half, halfFar; private TextureDesc sceneIs, depthIs; // raw: clouds, plumes and flames as marched, half: the same without grain, then with wisps
         private bool ready; private int head;
         public GpuClock Clock { get; private set; } = null!;
 

@@ -39,10 +39,11 @@ namespace FtdWaterRealism.Gpu
         }
     }
 
-    /// <summary>Matches cbuffer Craft in Common.hlsli.</summary>
+    /// <summary>Matches cbuffer Hulls in Water.hlsl.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe struct HullsData { public fixed float V[4 * 20]; } // for each craft its axes and position, its map, and the size of that
 
+    /// <summary>Matches cbuffer Craft in Common.hlsli.</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct CraftData
     {
@@ -68,7 +69,7 @@ namespace FtdWaterRealism.Gpu
         public int Seen = -1; public System.IntPtr Above; public float AboveFar, AboveNear;
         /// <summary>Height of the land above calm water, in a square map that repeats: the world cell x lies at x mod LandCells. A new version is sent to the GPU.</summary>
         public float[]? Land; public int LandCells, LandVersion; public float LandX, LandZ, LandSize;
-        public System.IntPtr SkyCube;  // the game's sky, when it changed
+        public System.IntPtr SkyCube;  // the game's sky, when it changed and every five seconds, otherwise zero
         /// <summary>A texture (R32F, as large as the picture) to fill with the depths of all that is solid and of the sea, or zero.</summary>
         public System.IntPtr Depths;
         public readonly CraftBody?[] Crafts = new CraftBody?[WaterGpu.MaxCrafts];
