@@ -54,7 +54,7 @@ To remove the mod, delete `Mods\ftd-explosion-realism` from the player folder (`
 - Needs Direct3D 11 and was built for game version 4.4.5.1. Without them, after an error, or while switched off, the game's own explosions are back.
 - On the map and in orthographic views the game shows its own explosions.
 - Far away the game shows its own explosions: beyond 1.5 km at Low, 4 km at High. From about a sixth of that distance on the mod no longer looks into hulls.
-- Fuel engines and steam vents that far away show no smoke at all while `Smoke` is on, and neither do those past the first 64 that smoke at once.
+- Far away, fuel engines and steam vents keep the game's own smoke, and so do those past the first 64 that smoke at once.
 - Blasts under 4 m never look for a way out.
 - The way out is looked for up to 12 m around the blast. In a very large hall the far end is not searched, so a hole there stays dark. The same goes for an old opening behind more than about 800 m³ of rooms.
 - The true size of a magazine is known only where the damage is worked out. A player who joined another's game sees the size the game sends, which is smaller.
