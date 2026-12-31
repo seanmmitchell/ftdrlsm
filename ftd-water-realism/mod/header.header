@@ -1,0 +1,9 @@
+{
+  "Authors": "Sean",
+  "Version": "00000000-0000-0000-0000-000000000000",
+  "ComponentId": {
+    "Guid": "0fb5a94c-1527-40e3-a58e-0ac561ef4fd9",
+    "Name": "ftd-water-realism"
+  },
+  "Description": "Waves crash over the bow, flood the deck and run off the sides. Client-side visuals only: no effect on physics or multiplayer sync."
+}

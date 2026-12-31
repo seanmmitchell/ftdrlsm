@@ -1,0 +1,48 @@
+// Compiles src/Shaders with the shader compiler that ships with Windows.
+// An entry point is marked by a comment above it:  //! cs_5_0 SeaStep
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+
+string source = Path.GetFullPath(args[0]), output = Path.GetFullPath(args[1]);
+Directory.CreateDirectory(output);
+var jobs = (from file in Directory.GetFiles(source, "*.hlsl")
+            from Match m in Regex.Matches(File.ReadAllText(file), @"^//! (\w+) (\w+)", RegexOptions.Multiline)
+            select (file, target: m.Groups[1].Value, entry: m.Groups[2].Value)).ToArray();
+DateTime newest = Directory.GetFiles(source).Append(Environment.ProcessPath!).Append(typeof(Fxc).Assembly.Location).Max(File.GetLastWriteTimeUtc);
+foreach (var old in Directory.GetFiles(output, "*.cso")) if (!jobs.Any(j => j.entry == Path.GetFileNameWithoutExtension(old))) File.Delete(old);
+int failed = 0, built = 0;
+Parallel.ForEach(jobs, job =>
+{
+    string to = Path.Combine(output, job.entry + ".cso");
+    if (File.Exists(to) && File.GetLastWriteTimeUtc(to) > newest) return;
+    string messages = Fxc.Compile(job.file, job.entry, job.target, out var code);
+    if (messages.Length > 0) lock (jobs) Console.WriteLine(messages.Trim());
+    if (code == null) { Interlocked.Increment(ref failed); File.Delete(to); return; }
+    File.WriteAllBytes(to, code); Interlocked.Increment(ref built);
+});
+Console.WriteLine($"shaders: {built} compiled, {jobs.Length - built - failed} up to date, {failed} failed");
+return failed == 0 && jobs.Length > 0 ? 0 : 1;
+
+static unsafe class Fxc
+{
+    [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Unicode)]
+    static extern int D3DCompileFromFile(string file, void* defines, void* include, [MarshalAs(UnmanagedType.LPStr)] string entry, [MarshalAs(UnmanagedType.LPStr)] string target, uint flags, uint effectFlags, void** code, void** errors);
+
+    public static string Compile(string file, string entry, string target, out byte[]? code)
+    {
+        void* blob = null, errors = null;
+        const uint optimise = 1 << 15, strict = 1 << 11;
+        int hr = D3DCompileFromFile(file, null, (void*)1, entry, target, optimise | strict, 0, &blob, &errors);
+        code = hr < 0 || blob == null ? null : Bytes(blob);
+        string text = errors == null ? hr < 0 ? $"{file}({entry}): 0x{hr:X8}" : "" : System.Text.Encoding.ASCII.GetString(Bytes(errors)).TrimEnd('\0');
+        return text;
+    }
+
+    static byte[] Bytes(void* blob)
+    {
+        var vt = *(void***)blob;
+        var p = ((delegate* unmanaged[Stdcall]<void*, void*>)vt[3])(blob); var n = ((delegate* unmanaged[Stdcall]<void*, nuint>)vt[4])(blob);
+        var r = new ReadOnlySpan<byte>(p, (int)n).ToArray(); ((delegate* unmanaged[Stdcall]<void*, uint>)vt[2])(blob);
+        return r;
+    }
+}

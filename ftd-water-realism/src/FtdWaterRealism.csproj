@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>FtdWaterRealism</AssemblyName>
+    <RootNamespace>FtdWaterRealism</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Version>0.1.0</Version>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <!-- Compile against the runtime the game ships, so no reference packages are downloaded. -->
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <NoStdLib>true</NoStdLib>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(GameManagedDir)/mscorlib.dll;$(GameManagedDir)/netstandard.dll;$(GameManagedDir)/System.dll;$(GameManagedDir)/System.Core.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/Common.dll;$(GameManagedDir)/Core.dll;$(GameManagedDir)/GridCasts.dll;$(GameManagedDir)/DataManagement.dll;$(GameManagedDir)/Environments.dll;$(GameManagedDir)/Ftd.dll;$(GameManagedDir)/Modding.dll;$(GameManagedDir)/NetInfrastructure.dll;$(GameManagedDir)/PlayerProfiles.dll;$(GameManagedDir)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/UnityEngine.CoreModule.dll;$(GameManagedDir)/UnityEngine.ParticleSystemModule.dll;$(GameManagedDir)/UnityEngine.IMGUIModule.dll;$(GameManagedDir)/UnityEngine.InputLegacyModule.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Built by tools/ShaderCompiler. -->
+    <EmbeddedResource Include="../build/shaders/*.cso" LogicalName="%(Filename)" />
+  </ItemGroup>
+  <Target Name="CheckGame" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(GameManagedDir)/Ftd.dll')" Text="Set GameManagedDir to From_The_Depths_Data/Managed (Build.ps1 does this for you)." />
+  </Target>
+</Project>
