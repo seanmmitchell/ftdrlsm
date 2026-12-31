@@ -1,0 +1,9 @@
+{
+  "Authors": "Sean",
+  "Version": "00000000-0000-0000-0000-000000000000",
+  "ComponentId": {
+    "Guid": "1e2dce08-28d6-44a3-bb15-86127abcd426",
+    "Name": "ftd-explosion-realism"
+  },
+  "Description": "Large blasts vent through the breach, throw up the sea and leave rolling smoke. Client-side visuals only: no effect on damage, physics or multiplayer sync."
+}
