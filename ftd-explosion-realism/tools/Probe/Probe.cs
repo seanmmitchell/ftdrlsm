@@ -44,7 +44,7 @@ namespace ExplosionRealismProbe
     [DefaultExecutionOrder(499)] public sealed class Hold : MonoBehaviour { public Action Do; private void LateUpdate() => Do?.Invoke(); }
 
     [DefaultExecutionOrder(-30000)] // so that the camera stands right before the game looks at it
-    public sealed class Probe : MonoBehaviour
+    public sealed partial class Probe : MonoBehaviour
     {
         public string Folder;
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -642,7 +642,7 @@ namespace ExplosionRealismProbe
             filming = true; Application.targetFrameRate = 60; Weather(0.2f); yield return Pause(3f);
 
             string mode = Environment.GetEnvironmentVariable("FTD_EXPLOSION_PROBE_MODE");
-            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else if (mode == "sunny") yield return Sunny(); else yield return Blasts(mode == "quick");
+            if (mode == "timing") yield return Times(); else if (mode == "checks") yield return Checks(); else if (mode == "pieces") yield return PieceScenes(); else if (mode == "cook-off") yield return CookOff(); else if (mode == "smoke") yield return Smoke(); else if (mode == "fire") yield return Fire(); else if (mode == "sunny") yield return Sunny(); else if (mode == "options") yield return Options(); else yield return Blasts(mode == "quick");
             Stats("end");
         }
 

@@ -32,8 +32,10 @@ namespace FtdExplosionRealism.Core
         public int Knots, PlumeSteps; public float PlumeBudget;
         /// <summary>Metres beyond which a blast is not shown at all, and within which hulls are searched for vents.</summary>
         public float Range, HullRange;
-        /// <summary>Multiplies the number of parcels and sparks. A player's setting.</summary>
+        /// <summary>Multiplies the number of parcels and sparks. A player's setting, which may change at any time.</summary>
         public float Amount = 1f;
+        /// <summary>Multiplies the size at which blasts are shown, and below 1 their light too. A player's setting, which may change at any time.</summary>
+        public float Intensity = 1f;
 
         public int Clouds => Large + Middle + Small;
 

@@ -11,14 +11,14 @@ sealed record Shot(float Time, Blast Blast, float Hit = 0f, float Grow = 0f)
 /// <summary>What goes off where, and from where it is seen.</summary>
 sealed class Scene
 {
-    public const string All = "air,big,breach,sea,deep,volley,fight,deck,magazine,sealed,land,night,inside,burning,blaze,burningnight,ember,salvo,funnel,jet";
+    public const string All = "air,big,breach,sea,deep,volley,fight,barrage,deck,magazine,sealed,land,night,inside,burning,blaze,burningnight,ember,salvo,funnel,jet";
     public readonly List<Shot> Shots = []; public readonly List<F4> Burning = []; public readonly List<Func<float, (bool on, V3 at, V3 gas, Smoke smoke)>> Smokes = []; public Ship? Ship; public Vector3 Eye, Look; public string Light = "noon"; public bool Sea = true;
     public readonly float Size;
 
     /// <param name="size">Of the largest blast, 0 for the usual one of the scene.</param>
     public Scene(string name, float size, uint seed, Cause? cause)
     {
-        float s = Size = size > 0f ? size : name switch { "air" => 4f, "breach" or "night" => 8f, "deck" => 7f, "volley" => 6f, "fight" => 18f, "land" => 10f, "sea" or "deep" => 10f, _ => 14f };
+        float s = Size = size > 0f ? size : name switch { "air" => 4f, "breach" or "night" => 8f, "deck" => 7f, "volley" => 6f, "fight" => 18f, "barrage" => 10f, "land" => 10f, "sea" or "deep" => 10f, _ => 14f };
         Blast At(float x, float y, float z, float of, uint n, Contact contact = Contact.Free, V3 normal = default) => new() { At = new V3(x, y, z), Size = of, Seed = seed + n * 7919u, OverSea = Sea ? y : Blast.Nothing, OverLand = Sea ? Blast.Nothing : y, Normal = normal, Contact = contact, Cause = cause ?? Cause.Shell, Matter = Sea ? Matter.Metal : Matter.Earth,
             Medium = !Sea ? y < of * 0.5f ? Medium.Ground : Medium.Air : y < -0.15f * of ? Medium.Deep : y < of * 0.4f && contact == Contact.Free ? Medium.Sea : Medium.Air };
         // Eye: seen from this side, so many sizes away, at this height. Look: this high above the blast.
@@ -43,6 +43,14 @@ sealed class Scene
                 (float x, float y, float z)[] at = [(19, 0.5f, 6), (7, 3.5f, -4), (24, 0.5f, -13), (0, 19, 8), (7.2f, 2.5f, 10), (16, 0.5f, 17), (3, 11, -6), (-15, 0.5f, 3), (7, 4, -14), (13, 14, -2)];
                 for (int i = 0; i < at.Length; i++) { bool skin = at[i].x is >= 7 and < 8; Shots.Add(new(i * 0.13f, At(at[i].x, at[i].y, at[i].z, s * (0.75f + 0.05f * (i * 7 % 10)), (uint)i, skin ? Contact.Skin : Contact.Free, skin ? starboard : default), skin ? 2.4f : 0f)); }
                 break;
+            case "barrage": // a long fight close by: one shell alone, then seven or eight a second on and around the ship, and in the middle of them its magazine
+                Ship = new Ship(); Eye = new(78, 30, 62); Look = new(4, 12, 0); Shots.Add(new(0f, At(7, 4, -8, s, 0, Contact.Skin, starboard), 2.4f));
+                for (int i = 1; i <= 34; i++)
+                {
+                    float a = i * 2.4f, r = 9f + 4.2f * MathF.Sqrt(i), of = s * (0.8f + 0.05f * (i * 7 % 9)), when = 1.5f + (i - 1) * 0.135f, z = (i * 11 % 41) - 20f;
+                    Shots.Add(i % 3 == 0 ? new(when, At(MathF.Cos(a) * r + 4f, 0.5f, MathF.Sin(a) * r * 1.5f, of, (uint)i)) : i % 3 == 1 ? new(when, At(7, 2 + i % 4, z * 0.6f, of, (uint)i, Contact.Skin, starboard), 1.8f) : new(when, At(i % 5 - 2, Ship.Deck + 1.2f, z, of, (uint)i, Contact.Skin, V3.Up), 1.6f));
+                }
+                Shots.Add(new(4.9f, At(0, 1.5f, 11, 5f, 99, Contact.Inside) with { Cause = Cause.Magazine }, 6.2f, s * 1.6f)); break;
             case "burning": case "blaze": case "burningnight": case "ember": // fires that last: a few blocks at the bow, a patch amidships, much of the deck aft, and some of the side
                 Ship = new Ship(); Eye = new(34, 13, 30); Look = new(0, 9, 0); if (name == "burningnight") Light = "night";
                 void Fire(float x, float y, float z, float w) => Burning.Add(new F4(x, y == Ship.Deck ? y + 0.6f : y, z, w)); var dice = new Random((int)seed);

@@ -94,7 +94,7 @@ namespace FtdExplosionRealism.Gpu
                 float grain = Math.Clamp(0.30f - 0.018f * o.Tall, 0.10f, 0.28f); o.Grain = o.Grain <= 0f ? grain : o.Grain + (grain - o.Grain) * slow * 0.3f; o.Shown += ((o.Slot >= 0 && o.Picked ? 1f : 0f) - o.Shown) * (1f - MathF.Exp(-seconds * 7f));
                 var air = Wind - o.Speed; var lean = air * (0.55f / (3f + 0.6f * o.Tall)); float far = lean.Length; if (far > 2.2f) lean *= 2.2f / far; o.Lean += (lean - o.Lean) * (1f - MathF.Exp(-seconds * 2.5f));
                 var at = o.Pose.Point(o.Foot); if (at.Y < o.Sea) continue; float t = (float)(now % 1000.0) + o.Seed * 50f, beat = 1f + 0.16f * MathF.Sin(t * 7.3f + 2f * MathF.Sin(t * 2.9f)) + 0.10f * MathF.Sin(t * 17.9f + MathF.Sin(t * 5.1f)); // its light flickers
-                var way = (V3.Up + o.Lean).Unit(V3.Up); float tall = o.Tall / (1f + 0.25f * far); Shine(at + way * (tall * 0.45f), 0f, MathF.Min(0.35f + 0.10f * o.Tall, 1.5f) * MathF.Min(power * 2f, 1f) * beat, 5f + 4.5f * o.Tall, 0f, false);
+                var way = (V3.Up + o.Lean).Unit(V3.Up); float tall = o.Tall / (1f + 0.25f * far); Shine(at + way * (tall * 0.45f), 0f, MathF.Min(0.35f + 0.10f * o.Tall, 1.5f) * MathF.Min(power * 2f, 1f) * beat, 5f + 4.5f * o.Tall, 0f, false, true);
                 if (Share(o.Tall * 4f, at) < 0.004f) continue; Smoke(f, way, tall); if (Share(o.Tall, at) < 0.004f) continue; o.Sparks += seconds * (0.6f + 0.25f * o.Tall) * limits.Amount;
                 if (o.Sparks >= 1f && waitingCount < births) { o.Sparks = MathF.Min(o.Sparks - 1f, 2f); Embers(f, way, tall); }
             }

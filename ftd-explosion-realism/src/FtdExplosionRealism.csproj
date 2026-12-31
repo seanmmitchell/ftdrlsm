@@ -20,8 +20,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(GameManagedDir)/mscorlib.dll;$(GameManagedDir)/netstandard.dll;$(GameManagedDir)/System.dll;$(GameManagedDir)/System.Core.dll" Private="false" />
-    <Reference Include="$(GameManagedDir)/Common.dll;$(GameManagedDir)/Core.dll;$(GameManagedDir)/GridCasts.dll;$(GameManagedDir)/DataManagement.dll;$(GameManagedDir)/Effects.dll;$(GameManagedDir)/Environments.dll;$(GameManagedDir)/Ftd.dll;$(GameManagedDir)/Modding.dll;$(GameManagedDir)/NetInfrastructure.dll;$(GameManagedDir)/PlayerProfiles.dll;$(GameManagedDir)/Newtonsoft.Json.dll" Private="false" />
-    <Reference Include="$(GameManagedDir)/UnityEngine.CoreModule.dll;$(GameManagedDir)/UnityEngine.ParticleSystemModule.dll;$(GameManagedDir)/UnityEngine.IMGUIModule.dll;$(GameManagedDir)/UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/Common.dll;$(GameManagedDir)/Core.dll;$(GameManagedDir)/GridCasts.dll;$(GameManagedDir)/DataManagement.dll;$(GameManagedDir)/Effects.dll;$(GameManagedDir)/Environments.dll;$(GameManagedDir)/Ftd.dll;$(GameManagedDir)/Modding.dll;$(GameManagedDir)/NetInfrastructure.dll;$(GameManagedDir)/PlayerProfiles.dll;$(GameManagedDir)/Ui.dll;$(GameManagedDir)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="$(GameManagedDir)/UnityEngine.CoreModule.dll;$(GameManagedDir)/UnityEngine.ParticleSystemModule.dll;$(GameManagedDir)/UnityEngine.IMGUIModule.dll;$(GameManagedDir)/UnityEngine.InputLegacyModule.dll;$(GameManagedDir)/UnityEngine.TextRenderingModule.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- Built by tools/ShaderCompiler. -->

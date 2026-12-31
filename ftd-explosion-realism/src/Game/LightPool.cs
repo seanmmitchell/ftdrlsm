@@ -12,7 +12,8 @@ namespace FtdExplosionRealism.Game
     {
         // Unity's falloff is about 1 / (1 + 25 d^2) with d in reaches, so 0.8 at a tenth. The game's noon, sun and sky together,
         // is about 1.4 in its gamma picture, where light adds up as it is.
-        private const float Falloff = 0.8f, Noon = 1.4f, Most = 6f;
+        // Together: what all blasts may add up to. In a gamma picture several weak lights add up to more than one that is as strong as all of them, so the share that Stage gives each is not enough.
+        private const float Falloff = 0.8f, Noon = 1.4f, Most = 6f, Together = 5f;
         private readonly Light[] lights = new Light[Limits.MostLamps]; private bool lit;
 
         public LightPool(Transform parent)
@@ -25,20 +26,22 @@ namespace FtdExplosionRealism.Game
         }
 
         /// <summary>Call in LateUpdate, before the camera sorts out what it sees.</summary>
-        public void Show(Lamp[] lamps, int count)
+        public void Show(Lamp[] lamps, bool[] lasting, int count)
         {
             if (count == 0 && !lit) return;
-            lit = count > 0; bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            lit = count > 0; bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear; float all = 0f; for (int i = 0; i < count && i < lights.Length; i++) if (!lasting[i]) all += Strength(lamps[i], linear); float share = all > Together ? Together / all : 1f;
             for (int i = 0; i < lights.Length; i++)
             {
                 var l = lights[i]; if (l == null) continue; if (i >= count) { if (l.enabled) l.enabled = false; continue; }
                 var a = lamps[i].At; var c = lamps[i].Light; float most = Mathf.Max(c.X, Mathf.Max(c.Y, c.Z)); if (!(most > 1e-3f) || !(a.W > 0f)) { l.enabled = false; continue; }
                 l.transform.position = new Vector3(a.X, a.Y, a.Z); l.range = a.W; l.enabled = true;
                 l.color = new Color(Mathf.Pow(c.X / most, 1 / 2.2f), Mathf.Pow(c.Y / most, 1 / 2.2f), Mathf.Pow(c.Z / most, 1 / 2.2f)); // Unity takes colours in gamma in both cases
-                l.intensity = Mathf.Min((linear ? most : Noon * Mathf.Pow(most, 1 / 2.2f)) / Falloff, Most);
+                l.intensity = Strength(lamps[i], linear) * (lasting[i] ? 1f : share);
             }
         }
 
-        public void Off() => Show(System.Array.Empty<Lamp>(), 0);
+        private static float Strength(in Lamp lamp, bool linear) { var c = lamp.Light; float most = Mathf.Max(c.X, Mathf.Max(c.Y, c.Z)); return most > 1e-3f ? Mathf.Min((linear ? most : Noon * Mathf.Pow(most, 1 / 2.2f)) / Falloff, Most) : 0f; }
+
+        public void Off() => Show(System.Array.Empty<Lamp>(), System.Array.Empty<bool>(), 0);
     }
 }

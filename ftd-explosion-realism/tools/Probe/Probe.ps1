@@ -21,6 +21,7 @@ param(
     [switch] $CookOff, # instead of pictures of blasts: only the ammunition nearest to the skin
     [switch] $Fire, # instead of pictures of blasts: a ship that burns, with the game's flames and with ours, on and off, a hit through the hull beside it, and the time it costs
     [switch] $Smoke, # instead of pictures of blasts: missiles, jets and engines. Needs a craft that has them, such as Neter\GT\Lamprey.blueprint
+    [switch] $Options, # instead of pictures of blasts: works our tab in the game's options. The interface is only drawn in a window, so this one has a window, on a desktop of its own that is never shown
     [switch] $Water, # load ftd-water-realism as well, from its own build folder
     [switch] $Multithreaded, # render on a separate thread, as the game does with a window
     [int] $Seconds = 200,
@@ -36,8 +37,8 @@ if (!$GamePath) { $GamePath = Read-LocalPath '.game-path' }
 if (!$GamePath) { throw 'Pass -GamePath, or put it in .game-path.' }
 if (!$Dotnet) { $Dotnet = Read-LocalPath '.dotnet-path' }
 if (!$Dotnet) { $Dotnet = 'dotnet' }
-$mode = @(if ($Sunny) { 'sunny' }; if ($Fire) { 'fire' }; if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }) -join ''
-if ($mode -notin '', 'sunny', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke', 'fire') { throw 'Pick one of -Sunny, -Quick, -Timing, -Checks, -Pieces, -CookOff, -Smoke and -Fire.' }
+$mode = @(if ($Sunny) { 'sunny' }; if ($Fire) { 'fire' }; if ($Quick) { 'quick' }; if ($Timing) { 'timing' }; if ($Checks) { 'checks' }; if ($Pieces) { 'pieces' }; if ($CookOff) { 'cook-off' }; if ($Smoke) { 'smoke' }; if ($Options) { 'options' }) -join ''
+if ($mode -notin '', 'sunny', 'quick', 'timing', 'checks', 'pieces', 'cook-off', 'smoke', 'fire', 'options') { throw 'Pick one of -Sunny, -Quick, -Timing, -Checks, -Pieces, -CookOff, -Smoke, -Fire and -Options.' }
 
 # Everything that could harm the player's own game is refused before anything is written.
 if (Get-Process -Name From_The_Depths -ErrorAction SilentlyContinue) { throw 'From the Depths is already running.' }
@@ -78,6 +79,26 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'bin\Release\netstandard2.1\Expl
 [IO.File]::WriteAllText("$plugin\header.header", '{"Authors":"","Version":"00000000-0000-0000-0000-000000000000","ComponentId":{"Guid":"cb1d9858-a14c-4c3f-bc99-021611a6a9c0","Name":"ExplosionRealismProbe"},"Description":"Development only."}')
 Copy-Item -LiteralPath $ship -Destination "$Out\ship.blueprint"
 
+# A window on a desktop of its own takes no focus and is never seen.
+if ($Options) { Add-Type -TypeDefinition @'
+using System; using System.ComponentModel; using System.Runtime.InteropServices;
+namespace FtdExplosionProbe {
+    public static class Desktop {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Startup { public int cb; public string reserved, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, reserved2; public IntPtr reserved3, input, output, error; }
+        [StructLayout(LayoutKind.Sequential)] struct Info { public IntPtr process, thread; public int pid, tid; }
+        [DllImport("user32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateDesktopW(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+        [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool CreateProcessW(string app, string line, IntPtr a, IntPtr b, bool inherit, int flags, IntPtr environment, string folder, ref Startup startup, out Info info);
+        static IntPtr kept; // the desktop goes away with this script
+        public static int Start(string exe, string arguments, string folder) {
+            kept = CreateDesktopW("ftd-explosion-probe", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero); if (kept == IntPtr.Zero) throw new Win32Exception();
+            var startup = new Startup { desktop = "ftd-explosion-probe" }; startup.cb = Marshal.SizeOf(startup); Info info;
+            if (!CreateProcessW(exe, "\"" + exe + "\" " + arguments, IntPtr.Zero, IntPtr.Zero, false, 0, IntPtr.Zero, folder, ref startup, out info)) throw new Win32Exception();
+            return info.pid;
+        }
+    }
+}
+'@ }
+
 function Get-Snapshot {
     $h = @{}
     Get-ChildItem -LiteralPath $watched -Recurse -File -Force | Where-Object { $_.Name -notmatch '^Player(-prev)?\.log$' } |
@@ -89,8 +110,10 @@ $game = $null; $names = 'SteamAppId', 'SteamGameId', 'FTD_EXPLOSION_PROBE', 'FTD
 try {
     if (Get-Process -Name From_The_Depths -ErrorAction SilentlyContinue) { throw 'From the Depths was started in the meantime.' }
     $env:SteamAppId = $env:SteamGameId = '268650'; $env:FTD_EXPLOSION_PROBE = $Out; $env:FTD_EXPLOSION_PROBE_MODE = $mode
-    $options = @('-batchmode', '-logFile', "`"$Out\unity.log`""); if ($Multithreaded) { $options += '-force-gfx-mt' }
-    $game = Start-Process (Join-Path $GamePath 'From_The_Depths.exe') -PassThru -WindowStyle Hidden -WorkingDirectory $Out -ArgumentList $options
+    $arguments = @('-batchmode', '-logFile', "`"$Out\unity.log`""); if ($Multithreaded) { $arguments += '-force-gfx-mt' }
+    $exe = Join-Path $GamePath 'From_The_Depths.exe'
+    $game = if ($Options) { Get-Process -Id ([FtdExplosionProbe.Desktop]::Start($exe, "-screen-fullscreen 0 -screen-width 1600 -screen-height 900 -logFile `"$Out\unity.log`"", $Out)) }
+        else { Start-Process $exe -PassThru -WindowStyle Hidden -WorkingDirectory $Out -ArgumentList $arguments }
     $null = $game.Handle # keeps the id ours until we are done
     $clock = [Diagnostics.Stopwatch]::StartNew(); $size = 0; $progress = 0; $ended = 'time is up'
     while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
