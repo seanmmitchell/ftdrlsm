@@ -403,6 +403,12 @@ if (gpu != null)
         using (var r = New(Box(12, 40, 3f, -2f), Sea(0f))) { for (int i = 0; i < 120; i++) r.Step(Pose.Level(60f)); var a = r.Around(); for (int i = 3; i < a.Length; i += 4) foam = MathF.Max(foam, a[i]); }
         string all = $"spray in the air: most {most / 256:0} m, long after {left / 256:0.00} m; foam on new water {foam:0.000}"; Console.WriteLine("        " + all); Check(most > 0 && left == 0 && foam < 0.001f, all);
     });
+    // The game makes the water on its main thread while its render thread draws, with this mod's callbacks and those of others, on the same context.
+    Test("making the water and its ships leaves the device context alone", () =>
+    {
+        int calls = Rig.ContextCalls(gpu, () => { using var w = new WaterGpu(gpu, new WaterOptions { Grid = 256, Drops = 65536, Levels = 1 }, Code, table); using var b = new CraftBody(gpu, Box(12, 40, 3f, -2f), new WaterOptions().DeckCells); });
+        Check(calls == 0, $"{calls} calls to the device context off the render thread");
+    });
     Test("steep waves turn white, a gentle swell of the same height only here and there", () =>
     {
         // The share of the open sea that is covered with dense foam after 10 seconds, with the ship high in the air.
@@ -575,6 +581,16 @@ sealed unsafe class Rig : IDisposable
         var b = g.ReadBack(water.DropList, WaterGpu.DropBytes); int n = 0;
         for (int i = 0; i < drops; i++) { int at = i * WaterGpu.DropBytes; if (BitConverter.ToSingle(b, at + 32) <= 0f) continue; float x = BitConverter.ToSingle(b, at), y = BitConverter.ToSingle(b, at + 4), z = BitConverter.ToSingle(b, at + 8); if (y > above && x > x0 && x < x1 && z > z0 && z < z1) n++; }
         return n;
+    }
+    private static int told;
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = new[] { typeof(System.Runtime.CompilerServices.CallConvStdcall) })] private static int Told() { told++; return 0; }
+    /// <summary>How often something calls the device context. A stand-in that only counts takes its place meanwhile.</summary>
+    public static int ContextCalls(GpuDevice gpu, Action act)
+    {
+        var fields = new[] { "context", "context1" }.Select(n => typeof(GpuDevice).GetField(n, BindingFlags.NonPublic | BindingFlags.Instance)!).ToArray(); var real = fields.Select(f => f.GetValue(gpu)).ToArray();
+        void** table = stackalloc void*[200]; for (int i = 0; i < 200; i++) table[i] = (delegate* unmanaged[Stdcall]<int>)&Told; void** fake = stackalloc void*[1]; *fake = table; told = 0;
+        try { foreach (var f in fields) f.SetValue(gpu, Pointer.Box(fake, typeof(void*))); act(); } finally { for (int i = 0; i < fields.Length; i++) fields[i].SetValue(gpu, real[i]); }
+        return told;
     }
     public Rig(GpuDevice gpu, Func<string, byte[]> code, float[] table, DeckMap map, WaveState sea, int grid, int drops, int levels = 1)
     { g = gpu; Sea = sea; this.drops = drops; this.grid = grid; var o = new WaterOptions { Grid = grid, Drops = drops, Levels = levels }; water = new WaterGpu(g, o, code, table); Body = new CraftBody(g, map, o.DeckCells); g.Default(); }

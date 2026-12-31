@@ -25,7 +25,7 @@ namespace FtdExplosionRealism.Game
         private readonly RenderEvent callback; private readonly IntPtr pointer;
         private readonly Picture[] pictures = new Picture[Slots];
         private readonly CommandBuffer commands = new CommandBuffer { name = Name }, early = new CommandBuffer { name = Name + " solid" };
-        private Camera? camera; private int next, notes, buffers; private uint lastWidth, lastBind; private float nextLook;
+        private Camera? camera; private int next, notes; private uint lastWidth, lastBind;
         private volatile string? failure;
 
         /// <summary>Set by the render thread when something went wrong. The mod then stands down.</summary>
@@ -56,13 +56,11 @@ namespace FtdExplosionRealism.Game
         /// <summary>Call every LateUpdate while there is something to show. Keeps our buffer last at its event, so that ftd-water-realism does not learn our smoke as sky.</summary>
         public void Attach(Camera to)
         {
-            if (camera != to) { Detach(); camera = to; to.AddCommandBuffer(When, commands); to.AddCommandBuffer(Early, early); nextLook = 0f; }
+            if (camera != to) { Detach(); camera = to; to.AddCommandBuffer(Early, early); }
             // Pictures drawn straight to the window are upside down. Never put back: another mod may rely on it, and ftd-water-realism puts back what it found.
             if (!to.forceIntoRenderTexture) to.forceIntoRenderTexture = true;
-            // ftd-water-realism learns the sky from its first pictures after it is switched on, so a new buffer is met at once. The list costs an array, the count nothing.
-            if (Time.unscaledTime < nextLook && to.commandBufferCount == buffers) return;
-            nextLook = Time.unscaledTime + 0.5f; buffers = to.commandBufferCount; var all = to.GetCommandBuffers(When);
-            if (all.Length == 0 || all[all.Length - 1].name != Name) { to.RemoveCommandBuffer(When, commands); to.AddCommandBuffer(When, commands); }
+            // Last again before every picture. ftd-water-realism learns the sky from its first pictures after a start, and a start within one frame leaves the number of buffers as it was.
+            to.RemoveCommandBuffer(When, commands); to.AddCommandBuffer(When, commands);
         }
 
         /// <summary>The next picture's inputs. Slots rotate because the render thread may be a frame or two behind.</summary>

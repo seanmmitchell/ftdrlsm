@@ -25,7 +25,7 @@ namespace FtdWaterRealism.Gpu
         private readonly Resource[] start = new Resource[2], ripple = new Resource[2], half = new Resource[3]; private readonly Resource move, churn, skyRows; private readonly Resource[] skySeen = new Resource[2]; private bool learnt;
         private Resource sea, seaNext, hull, hullOld;
         private Resource? scene, sceneDepth, veil, land; private Resource air, airOld; private int landCells, landVersion = -1;
-        private int gridX, gridZ; private bool gridKnown, patterns, skyKnown; private float cell; private float owed, rippleWind = -1f, rippleX, rippleZ;
+        private int gridX, gridZ; private bool gridKnown, patterns, skyKnown, clean; private float cell; private float owed, rippleWind = -1f, rippleX, rippleZ;
         public readonly GpuClock Clock;
 
         /// <summary>How much spray hangs in the air around the ship, in 256ths of a metre.</summary>
@@ -57,14 +57,12 @@ namespace FtdWaterRealism.Gpu
             hull = g.Texture(n0, n0, Format.R32F, write: true); hullOld = g.Texture(n0, n0, Format.R32F, write: true);
             for (int i = 0; i < 2; i++) { start[i] = Own(g.Texture(256, 256, Format.Rgba32F, write: true)); ripple[i] = Own(g.Texture(256, 256, Format.Rgba16F, write: true, mips: 0)); }
             for (int i = 0; i < 3; i++) half[i] = Own(g.Texture(256, 256, Format.Rgba32F, write: true));
-            move = Own(g.Texture(256, 256, Format.Rgba16F, write: true, mips: 0)); churn = Own(g.Texture(256, 256, Format.R32F, write: true)); g.ClearWritable(churn);
+            move = Own(g.Texture(256, 256, Format.Rgba16F, write: true, mips: 0)); churn = Own(g.Texture(256, 256, Format.R32F, write: true));
             foam = Own(g.Texture(1024, 1024, Format.Rgba8, write: true, mips: 0)); sprayTex = Own(g.Texture(1024, 1024, Format.Rgba8, write: true, mips: 0));
             sky = Own(g.Texture(256, 128, Format.Rgba16F, write: true, mips: 0)); skyRows = Own(g.Texture(64, 1, Format.Rgba16F, write: true));
-            for (int i = 0; i < 2; i++) { skySeen[i] = Own(g.Texture(256, 64, Format.Rgba16F, write: true)); g.ClearWritable(skySeen[i]); }
+            for (int i = 0; i < 2; i++) skySeen[i] = Own(g.Texture(256, 64, Format.Rgba16F, write: true));
             drops = Own(g.Structured(o.Drops, DropBytes)); alive = Own(g.Structured(o.Drops, 4)); count = Own(g.Arguments(new uint[] { 0, 0, 0, 0, 6, 0, 0, 0, 18, 0, 0, 0 }));
             air = g.Structured(AirCells, 4); airOld = g.Structured(AirCells, 4);
-            // New memory holds whatever was there before.
-            foreach (var r in new[] { sea, seaNext, around, hull, hullOld, drops, alive, air, airOld }) g.ClearWritable(r);
             waves = Own(g.Texture(131, 131 * o.Levels, Format.Rg32F, write: true));
             Clock = new GpuClock(g);
         }
@@ -72,7 +70,10 @@ namespace FtdWaterRealism.Gpu
         private T Own<T>(T x) where T : IDisposable { owned.Add(x); return x; }
         public void Dispose() { foreach (var x in owned) x.Dispose(); sea.Dispose(); seaNext.Dispose(); hull.Dispose(); hullOld.Dispose(); scene?.Dispose(); sceneDepth?.Dispose(); depths?.Dispose(); veil?.Dispose(); land?.Dispose(); air.Dispose(); airOld.Dispose(); Clock.Dispose(); }
 
-        private void Bind(ref FrameData f) { g.Upload(frameCb, f); g.Constant(0, frameCb); g.Constant(1, craftCb); g.Sampler(0, smooth); g.Sampler(1, tile); g.Sampler(2, sharp); g.Sampler(3, wrap); g.CsRead(15, hash); g.VsRead(15, hash); g.PsRead(15, hash); }
+        /// <summary>New memory holds whatever was there before. Not in the constructor: that runs on the game's main thread, while its render thread draws with the same device context.</summary>
+        private void Clean() { clean = true; foreach (var r in new[] { sea, seaNext, around, hull, hullOld, drops, alive, air, airOld, churn, skySeen[0], skySeen[1] }) g.ClearWritable(r); }
+
+        private void Bind(ref FrameData f) { if (!clean) Clean(); g.Upload(frameCb, f); g.Constant(0, frameCb); g.Constant(1, craftCb); g.Sampler(0, smooth); g.Sampler(1, tile); g.Sampler(2, sharp); g.Sampler(3, wrap); g.CsRead(15, hash); g.VsRead(15, hash); g.PsRead(15, hash); }
 
         // ---- fluid ----
 
