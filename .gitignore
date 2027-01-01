@@ -1,2 +1,6 @@
 # Screenshots and recordings on their way to a pull request. They are attached, never committed.
 /.evidence/
+
+# Claude Code's local state. The shared skills and agents under .claude/ are tracked.
+.claude/worktrees/
+.claude/settings.local.json
