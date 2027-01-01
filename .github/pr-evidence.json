@@ -1,0 +1,11 @@
+{
+  "uiPaths": [
+    "ftd-*/src/Shaders/**",
+    "ftd-explosion-realism/src/Core/PieceShapes.cs",
+    "ftd-explosion-realism/src/Core/PieceWriter.cs",
+    "ftd-explosion-realism/src/Game/Overlay.cs",
+    "ftd-explosion-realism/src/Game/PieceMesh.cs",
+    "ftd-explosion-realism/src/Game/SettingsTab.cs"
+  ],
+  "allowMedia": []
+}
