@@ -92,8 +92,8 @@ node .agents/scripts/check-agent-docs.mjs    # after changing agent docs or revi
   dotnet ftd-water-realism\tests\bin\Release\net10.0\Tests.dll "<game>\From_The_Depths_Data\Managed" ftd-water-realism\build\shaders cpu part=1/4
   ```
 
-  The last two use the `dotnet` on the PATH. If that has no SDK, put the path you give `-Dotnet` in
-  its place.
+  The last two use the `dotnet` on the PATH. If that has no SDK, write `& '<path>'` in its place, with
+  the path you give `-Dotnet`.
 
 - How something looks is judged in the game: the game adds contrast to the finished picture and
   the lab does not. The parameters at the top of each `tools/Probe/Probe.ps1` list the scenes.
